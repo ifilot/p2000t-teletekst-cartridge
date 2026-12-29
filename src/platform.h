@@ -23,6 +23,12 @@ enum {
 };
 
 /**
+ * @brief Check the complete signed payload after the opening screen appears.
+ * @return Zero for a valid length and checksum.
+ */
+uint8_t platform_rom_error(void);
+
+/**
  * @brief Reads one key through the P2000T monitor.
  * @return Monitor key code.
  */
@@ -33,12 +39,6 @@ uint8_t platform_read_key(void);
  * @return Zero if empty, one for a regular key, or two for STOP.
  */
 uint8_t platform_key_status(void);
-
-/**
- * @brief Reads the next usable translated character.
- * @return ASCII or cartridge control key, excluding START and STOP.
- */
-uint8_t platform_read_ascii(void);
 
 /**
  * @brief Converts a P2000T matrix/monitor key code into ASCII or a control key.
@@ -90,15 +90,17 @@ uint8_t platform_link_receive(void);
 void platform_link_send(uint8_t value) __z88dk_fastcall;
 
 /**
- * @brief Clears all visible P2000T screen columns.
- */
-void platform_clear_screen(void);
-
-/**
  * @brief Clears one visible row.
  * @param[in] row Screen row.
  */
 void platform_clear_line(uint8_t row);
+
+/**
+ * @brief Advance the six-position mosaic spinner, restoring white text.
+ * @param[in] row Screen row.
+ * @param[in] col First of four reserved cells, 0 to 36.
+ */
+void platform_spin(uint8_t row, uint8_t col);
 
 /**
  * @brief Writes a clipped null-terminated string to video RAM.
@@ -159,8 +161,8 @@ void platform_write_page(uint8_t row, uint8_t column, uint16_t value);
 void platform_present_screen(const uint8_t *screen);
 
 /**
- * @brief Formats date/time fields from the viewer-state layout.
- * @param[in] state Byte view of the viewer state.
+ * @brief Formats date/time fields from the clock record.
+ * @param[in] state Twelve-byte clock record.
  * @param[out] out Destination display-byte buffer.
  * @return Number of formatted bytes.
  */
@@ -168,7 +170,7 @@ uint8_t platform_format_clock(const uint8_t *state, uint8_t *out);
 
 /**
  * @brief Advances viewer clock fields when their deadline expires.
- * @param[in,out] state Mutable byte view of the viewer state.
+ * @param[in,out] state Mutable twelve-byte clock record.
  * @return One when the visible clock should be redrawn.
  */
 uint8_t platform_advance_clock(uint8_t *state) __z88dk_fastcall;

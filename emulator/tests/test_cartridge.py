@@ -12,6 +12,16 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[2]
 EMU = ROOT / "emulator"
 CARTRIDGE = ROOT / "build" / "p2wp-cartridge.bin"
+LAYOUTS = runpy.run_path(str(ROOT / "src/screens.py"))["layouts"]
+
+
+def layout(name: str) -> bytes:
+    """Reference display before the generator packs the literal row table."""
+    result = bytearray(b" " * 960)
+    for row, col, text in LAYOUTS[name]:
+        start = row * 40 + col
+        result[start:start+len(text)] = text.encode("ascii")
+    return bytes(result)
 
 
 def run_emulator(
@@ -23,6 +33,8 @@ def run_emulator(
     protocol_version: int = 0,
     saved_profile: bool = False,
     wifi_security: int = 0,
+    wifi_connect_frames: int = 0,
+    wifi_result: int = 2,
     sources: Path | None = None,
     pages: Path | None = None,
     fetches: Path | None = None,
@@ -32,6 +44,7 @@ def run_emulator(
     resume_frame: int | None = None,
     fixture: Path | None = None,
     auto_source: int | None = None,
+    auto_channel: int | None = None,
     custom_server: str | None = None,
     flash: Path | None = None,
     auto_source_cycles: int = 0,
@@ -43,13 +56,15 @@ def run_emulator(
     stall_fetch_after: int | None = None,
     firmware_fetch_timeout: bool = True,
     clock_valid: bool = True,
+    cartridge: Path = CARTRIDGE,
+    pixels: Path | None = None,
 ) -> bytes:
     command = [
         str(binary),
         "--monitor",
         str(monitor),
         "--cartridge",
-        str(CARTRIDGE),
+        str(cartridge),
         "--fixture",
         str(fixture or EMU / "tests" / "fixtures" / "nos-100.json"),
         "--font",
@@ -59,7 +74,11 @@ def run_emulator(
         str(frames),
         "--dump-screen",
         str(screen),
+        "--dump-ram",
+        str(screen.with_suffix(".ram")),
     ]
+    if pixels is not None:
+        command.extend(("--dump-frame", str(pixels)))
     if inject_key:
         command.append("--auto")
     if repeat_fixture_subpage:
@@ -74,6 +93,8 @@ def run_emulator(
         command.append("--clock-invalid")
     if auto_source is not None:
         command.extend(("--auto-source", str(auto_source)))
+    if auto_channel is not None:
+        command.extend(("--auto-channel", str(auto_channel)))
     if custom_server is not None:
         command.extend(("--custom-server", custom_server))
     if flash is not None:
@@ -91,6 +112,10 @@ def run_emulator(
         command.append("--wifi-profile")
     if wifi_security:
         command.extend(("--wifi-security", str(wifi_security)))
+    if wifi_connect_frames:
+        command.extend(("--wifi-connect-frames", str(wifi_connect_frames)))
+    if wifi_result != 2:
+        command.extend(("--wifi-result", str(wifi_result)))
     if password_visible:
         command.append("--wifi-password-visible")
     if sources is not None:
@@ -109,6 +134,11 @@ def run_emulator(
         command,
         check=True,
     )
+    ram = screen.with_suffix(".ram").read_bytes()
+    assert len(ram) == 16 * 1024
+    # No RAM code. Check the entire unused region up to the stack reserve.
+    report = json.loads((ROOT / "build/cartridge/measurements.json").read_text())
+    assert not any(ram[0x1000 + report["mutable_ram_bytes"]:0x3BF0])
     return screen.read_bytes()
 
 
@@ -126,6 +156,7 @@ def test_build_timestamp_timezone() -> None:
 
 
 def test_cartridge_end_to_end() -> None:
+    assert CARTRIDGE.read_bytes()[0] == 0x58
     assert CARTRIDGE.read_bytes()[5:16] == b"P2K-TELETXT"
     with tempfile.TemporaryDirectory(prefix="p2000t-cartridge-") as directory:
         temp = Path(directory)
@@ -133,7 +164,7 @@ def test_cartridge_end_to_end() -> None:
         monitor = temp / "monitor.bin"
 
         subprocess.run(
-            ["cmake", "-S", str(EMU), "-B", str(build), "-G", "Ninja"],
+            ["cmake", "-S", str(EMU), "-B", str(build), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"],
             check=True,
         )
         subprocess.run(["cmake", "--build", str(build)], check=True)
@@ -142,57 +173,116 @@ def test_cartridge_end_to_end() -> None:
             check=True,
         )
 
-        before = run_emulator(
-            build / "p2000t-emulator", monitor, temp / "before.bin", 10, False
-        )
-        assert before[0:3] == bytes((0x04, 0x1D, 0x07))
-        assert b"P2000T  INTERNET TELETEKST" in before
-        assert before[3 * 40 : 3 * 40 + 6] == bytes(
-            (0x04, 0x1D, 0x17, 0x04, 0x1D, 0x17)
-        )
-        assert before[5 * 40 + 13 : 5 * 40 + 15] == bytes((0x7F, 0x7F))
-        assert before[9 * 40 + 3] == 0x3C
-        assert before[10 * 40 : 10 * 40 + 4] == bytes((0x04, 0x1D, 0x17, 0x35))
-        assert before[16 * 40 : 16 * 40 + 3] == bytes((0x17, 0x7C, 0x7C))
-        assert b"DRUK OP EEN TOETS" in before
-        assert b"PICO VERBINDING TESTEN" not in before
+        # Start at reset with the Philips ROM. Five frames are 100 ms.
+        # Check actual pixels too, since VRAM can be ready while video is blank.
+        binary = build / "p2000t-emulator"
+        philips = EMU / "assets" / "P2000ROM.bin"
+        pixels = temp / "opening.argb"
+        opening = run_emulator(binary, philips, temp / "reset.bin", 5, False, pixels=pixels)
+        assert opening == layout("OPENING")
+        rendered = pixels.read_bytes()
+        assert len(set(memoryview(rendered).cast("I"))) > 1
+        # A key pressed during the checksum must survive in the monitor FIFO.
+        early = run_emulator(binary, philips, temp / "early.bin", 100, True)
+        assert b"Kies een bron" in early
 
-        scanning = run_emulator(
-            build / "p2000t-emulator",
-            monitor,
-            temp / "scanning.bin",
-            10,
-            True,
-        )
-        assert scanning[1 * 40 : 2 * 40] == (
-            b"\x04\x1d\x07 P2000T  WIFI-INSTELLING             "
-        )
-        assert scanning[2 * 40 : 3 * 40] == (
-            b"\x04\x1d\x07   WIFI-NETWERKEN ZOEKEN...          "
-        )
-        assert scanning[3 * 40 : 3 * 40 + 3] == bytes((0x07, 0x1D, 0x04))
-        assert b"LINK ACTIEF - POLL 0000 |" in scanning
-        assert scanning[6 * 40 : 6 * 40 + 2] == bytes((0x14, 0x73))
-        assert b"PICO TEST" not in scanning
+        # A saved profile and a manually entered PSK use the same spinner.
+        # Check that it moves without overwriting the attempt or the footer.
+        for saved, start in [(True, 30), (False, 95)]:
+            samples = [
+                run_emulator(binary, philips, temp / "joining.bin", start + delta, True,
+                             saved_profile=saved, wifi_security=1, wifi_connect_frames=100)
+                for delta in (0, 7)
+            ]
+            pos = 22 * 40 + 34
+            for screen in samples:
+                assert b"Verbinding maken..." in screen if saved else b"Poging 1 van 3" in screen
+                assert b"Even geduld..." in screen
+                assert screen[pos] == 23 and screen[pos + 2:pos + 4] == bytes([25, 7])
+            assert samples[0][pos + 1] != samples[1][pos + 1]
 
-        # Capture the completed prompt before the automatic keyboard answers N.
-        for frame in range(24, 40):
-            save_prompt = run_emulator(
-                build / "p2000t-emulator", monitor, temp / "save-prompt.bin",
-                frame, True,
+        for status, message in [(3, b"Netwerk niet gevonden"), (4, b"Aanmelding geweigerd"),
+                                (5, b"Mislukt of time-out")]:
+            error = run_emulator(binary, philips, temp / "wifi-error.bin", 330, True,
+                                 wifi_security=1, wifi_connect_frames=55, wifi_result=status)
+            assert message in error and f"Wifi-status {status:02X}".encode() in error
+            assert b"password" not in (temp / "wifi-error.ram").read_bytes()
+
+        for offset in (1, 3, 5, 16383):
+            image = bytearray(CARTRIDGE.read_bytes())
+            image[offset] ^= 1
+            corrupt = temp / "corrupt.bin"
+            corrupt.write_bytes(image)
+            error = run_emulator(binary, philips, temp / "bad.bin", 100, True, cartridge=corrupt)
+            assert b"ROM-controle mislukt" in error
+
+        # Exercise each picker page, including its short final page, through
+        # real cartridge execution and the production raw Teletext decoder.
+        for channel in (0, 9, 18, 27, 34):
+            international = run_emulator(
+                build / "p2000t-emulator", monitor,
+                temp / f"channel-{channel}.bin", 650, True,
+                auto_source=3, auto_channel=channel,
+                fixture=EMU / "tests" / "fixtures" / "petscii-100.txt",
             )
-            if (b"WIFI-PROFIEL BEWAREN? J/N" in save_prompt and
-                    b"v0.5.0" in save_prompt[23 * 40:]):
-                break
-        assert b"WIFI-PROFIEL BEWAREN? J/N" in save_prompt
-        assert save_prompt[6 * 40:6 * 40 + 3] == bytes((7, 29, 4))
-        assert b"J: BEWAREN VOOR VOLGENDE KEER" in save_prompt
-        assert b"N: ALLEEN DEZE SESSIE" in save_prompt
-        assert b"v0.5.0" in save_prompt[23 * 40:]
-        for row in range(24):
-            assert save_prompt[row * 40:row * 40 + 2] in (
-                bytes((4, 29)), bytes((7, 29)),
-            ), f"save prompt row {row} has no background control"
+            assert b"PetsciiProxy fixture" in international
+            # Keep the provider header intact across fetches and live clock ticks.
+            assert international[:40] == b"PROVIDER 03 OCT 2026 21:00:00".ljust(40)
+
+        cancelled_picker = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "picker-cancel.bin",
+            650, True, auto_source=3,
+            fixture=EMU / "tests" / "fixtures" / "petscii-100.txt",
+            auto_keys="STOP,3,N,STOP",
+        )
+        assert b"Kies een bron" in cancelled_picker
+        old_picker = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "picker-old.bin",
+            650, True, auto_source=3, protocol_version=7,
+        )
+        assert b"Kies een bron" in old_picker
+        assert b"P2WP/8" in old_picker
+        assert b"1/2/0" in old_picker[22 * 40:]
+
+        preserved_flash = temp / "international-flash.bin"
+        run_emulator(
+            build / "p2000t-emulator", monitor, temp / "custom-seed.bin",
+            650, True, auto_source=0, custom_server="http://terra:8080",
+            flash=preserved_flash,
+        )
+        saved_custom = preserved_flash.read_bytes()
+        run_emulator(
+            build / "p2000t-emulator", monitor, temp / "preserved-custom.bin",
+            650, True, auto_source=3, auto_channel=3, flash=preserved_flash,
+            fixture=EMU / "tests" / "fixtures" / "petscii-100.txt",
+        )
+        assert preserved_flash.read_bytes() == saved_custom
+
+        # An unavailable flash destination must keep the URL dialog open and
+        # offer a retry, rather than fetching a page after an unreported loss.
+        failed_save = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "failed-url-save.bin",
+            650, True, auto_source=0, custom_server="http://terra:8080",
+            flash=temp / "missing-directory" / "flash.bin",
+        )
+        assert b"Opslaan mislukt" in failed_save
+        assert b"Probeer opnieuw" in failed_save
+        assert b"Basisadres" in failed_save
+
+        before = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "before.bin", 30, False
+        )
+        assert before == layout("OPENING")
+
+        # Radio and emulator timing affect the lifetime of transient screens.
+        for name, frames in [("SCAN", range(10, 25)), ("SAVE", range(25, 45))]:
+            for frame in frames:
+                shown = run_emulator(build / "p2000t-emulator", monitor,
+                                     temp / (name+".bin"), frame, True)
+                if shown == layout(name):
+                    break
+            else:
+                raise AssertionError(f"Missed {name} screen")
 
         source_menu = run_emulator(
             build / "p2000t-emulator",
@@ -201,13 +291,34 @@ def test_cartridge_end_to_end() -> None:
             100,
             True,
         )
-        assert source_menu[:6] == bytes(
-            (0x04, 0x1D, 0x17, 0x04, 0x1D, 0x17)
-        )
-        assert b"KIES UW TELETEKSTBRON" in source_menu[14 * 40 : 15 * 40]
-        assert b"0\x07  EIGEN SERVER" in source_menu
-        assert b"A\x07 AUTOSTART NA 60S: UIT" in source_menu[20 * 40 : 21 * 40]
-        assert b"H\x07 HULP" in source_menu[21 * 40 : 22 * 40]
+        assert b"Kies een bron" in source_menu
+        assert b"1  \x07NOS Teletekst" in source_menu
+        assert b"2  \x07Teletekstarchief.nl" in source_menu
+        assert b"3  \x07Internationale zenders" in source_menu
+        assert b"0  \x07Eigen server" in source_menu
+        assert b"Autostart na 60 s\x03Uit" in source_menu
+        assert b"P2000T Teletekst" not in source_menu
+        assert b"4  \x07" not in source_menu
+        assert b"1/2/3/0" in source_menu
+
+        for action in ("STOP,4", "STOP,0,STOP"):
+            screen = run_emulator(build / "p2000t-emulator", monitor,
+                                  temp / "menu-return.bin", 500, True, auto_keys=action)
+            assert screen == source_menu
+        picker = run_emulator(build / "p2000t-emulator", monitor,
+                              temp / "catalogue.bin", 500, True, auto_keys="STOP,3,N")
+        assert b"PetsciiProxy.nl" in picker and b"Lijst 2/4" in picker
+        assert b"HR-TEXT" in picker and b"STOP\x07Terug" in picker
+        for keys, label, commands in [
+            ("STOP,3", b"1-9", b"\x03N\x07Volgende  \x03STOP\x07Terug"),
+            ("STOP,3,N,N,N", b"1-8", b"\x03P\x07Vorige  \x03STOP\x07Terug"),
+        ]:
+            edge = run_emulator(build / "p2000t-emulator", monitor,
+                                temp / "edge.bin", 550, True, auto_keys=keys)
+            assert label in edge[20*40:21*40]
+            assert edge[22*40:23*40] == b"\x04\x1d" + commands.ljust(37) + b"\x1c"
+
+
         shifted_menu = run_emulator(
             build / "p2000t-emulator", monitor, temp / "shifted-menu.bin",
             650, True, auto_keys="STOP,LSHIFT,RSHIFT",
@@ -220,7 +331,7 @@ def test_cartridge_end_to_end() -> None:
         custom_flash = temp / "custom-flash.bin"
         custom = run_emulator(
             build / "p2000t-emulator",
-            monitor,
+            philips,  # Exercise repeated URL characters through the keyboard matrix.
             temp / "custom.bin",
             650,
             True,
@@ -231,6 +342,7 @@ def test_cartridge_end_to_end() -> None:
         )
         assert b"NOS Telet" in custom
         assert custom_sources.read_bytes() == bytes((2,))
+        assert b"http://terra:8080" in custom_flash.read_bytes()
 
         restored_custom_sources = temp / "restored-custom-sources.bin"
         restored_custom = run_emulator(
@@ -269,10 +381,11 @@ def test_cartridge_end_to_end() -> None:
             True,
             protocol_version=6,
             sources=old_archive_sources,
-            auto_source=3,
+            auto_source=2,
         )
         assert old_archive_sources.read_bytes() == b""
-        assert b"ARCHIEF VEREIST P2WP/7" in old_archive
+        assert b"P2WP/7" in old_archive
+        assert b"1/0" in old_archive[22 * 40:]
 
         archive_sources = temp / "archive-sources.bin"
         archive = run_emulator(
@@ -283,7 +396,7 @@ def test_cartridge_end_to_end() -> None:
             True,
             protocol_version=7,
             sources=archive_sources,
-            auto_source=3,
+            auto_source=2,
         )
         assert archive_sources.read_bytes() == bytes((3,))
         assert b"NOS Telet" in archive
@@ -315,6 +428,29 @@ def test_cartridge_end_to_end() -> None:
         assert timed_sources.read_bytes()[0] == 0
         assert timed[35] == ord("V")
 
+        # A saved 2 from an older ROM must never start any provider.
+        legacy_data = bytearray(settings_flash.read_bytes())
+        legacy_data[9] = 2
+        settings_flash.write_bytes(legacy_data)
+        legacy_menu = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "retired.bin", 3300, True,
+            flash=settings_flash, wait_opening=True, sources=timed_sources,
+        )
+        assert timed_sources.read_bytes() == b""
+        assert b"Autostart na 60 s\x03Uit" in legacy_menu
+        for cycles, expected in [(2, 3), (3, 0), (4, 255)]:
+            path = temp / f"settings-{cycles}.bin"
+            run_emulator(build / "p2000t-emulator", monitor, temp / "cycle.bin",
+                         400, True, flash=path, auto_source_cycles=cycles)
+            assert path.read_bytes()[9] == expected
+        # The saved Archive setting is still 3 even though its menu key is now 2.
+        run_emulator(
+            build / "p2000t-emulator", monitor, temp / "timed-archive.bin",
+            3300, True, flash=temp / "settings-2.bin", wait_opening=True,
+            sources=timed_sources,
+        )
+        assert timed_sources.read_bytes() == bytes((3,))
+
         viewer_pages = temp / "viewer-pages.txt"
         viewer = run_emulator(
             build / "p2000t-emulator",
@@ -326,8 +462,8 @@ def test_cartridge_end_to_end() -> None:
             auto_keys="KP1,KP0,BACKSPACE,KP0,KP1,START,STOP",
         )
         assert viewer_pages.read_text().splitlines()[:3] == ["100", "101", "100"]
-        assert b"KIES UW TELETEKSTBRON" in viewer
-        assert b"H\x07 HULP" in viewer
+        assert b"Kies een bron" in viewer
+        assert b"H\x07Hulp" in viewer
 
         metadata_pages = temp / "metadata-pages.txt"
         metadata_viewer = run_emulator(
@@ -340,15 +476,15 @@ def test_cartridge_end_to_end() -> None:
             auto_keys="RIGHT,START,STOP",
         )
         assert metadata_pages.read_text().splitlines()[:3] == ["100", "101", "100"]
-        assert b"KIES UW TELETEKSTBRON" in metadata_viewer
+        assert b"Kies een bron" in metadata_viewer
 
         fetching = run_emulator(
             build / "p2000t-emulator",
             monitor,
             temp / "fetching.bin",
-            198,
+            380,
             True,
-            auto_keys="RIGHT",
+            auto_keys="RIGHT", stall_fetch_after=1,
         )
         assert fetching[0] == 0x17
         assert fetching[2:4] == bytes((0x19, 0x07))
@@ -372,7 +508,7 @@ def test_cartridge_end_to_end() -> None:
             build / "p2000t-emulator",
             monitor,
             temp / "graphics-fetching.bin",
-            198,
+            380,
             True,
             auto_keys="RIGHT",
             fixture=graphics_fixture,
@@ -492,44 +628,9 @@ def test_cartridge_end_to_end() -> None:
             True,
             auto_keys="H",
         )
-        expected_help = bytearray(b" " * 960)
-
-        def help_band(row: int, text: str) -> None:
-            offset = row * 40
-            expected_help[offset:offset + 3] = bytes((0x04, 0x1D, 0x07))
-            encoded = text.encode("ascii")[:37]
-            expected_help[offset + 3:offset + 3 + len(encoded)] = encoded
-
-        def help_row(row: int, *parts: tuple[int, str | bytes]) -> None:
-            offset = row * 40
-            for colour, text in parts:
-                expected_help[offset] = colour
-                offset += 1
-                encoded = text if isinstance(text, bytes) else text.encode("ascii")
-                expected_help[offset:offset + len(encoded)] = encoded
-                offset += len(encoded)
-
-        help_band(0, " P2000T TELETEKST  HULP")
-        help_row(2, (0x03, " PAGINA"))
-        help_row(3, (0x06, " 100-899"), (0x07, "  KIES PAGINA"))
-        help_row(4, (0x06, " START / I"), (0x07, " INDEX PAGINA 100"))
-        help_row(5, (0x06, b"\x5b / P"), (0x07, " VORIGE  "),
-                 (0x06, b"\x5d / N"), (0x07, " VOLGENDE"))
-        help_row(6, (0x06, " V"), (0x07, " AUTO VOLGENDE PAGINA"))
-        help_row(8, (0x03, " SUBPAGINA'S"))
-        help_row(9, (0x06, " < / >"), (0x07, " VORIGE / VOLGENDE"))
-        help_row(10, (0x06, " S"), (0x07, " KIES EEN SUBPAGINA"))
-        help_row(11, (0x06, " L / A"), (0x07, " LUSSEN AAN/UIT"))
-        help_row(12, (0x03, " WEERGAVE"))
-        help_row(13, (0x06, " ? / R"), (0x07, " VERBORGEN TEKST TONEN"))
-        help_row(15, (0x03, " VERBINDING"))
-        help_row(16, (0x06, " W"), (0x07, " KIES EEN ANDER WIFI-NETWERK"))
-        help_row(17, (0x06, " STOP"), (0x07, " ANDERE TELETEKSTBRON"))
-        help_row(19, (0x03, " BRONKEUZE"))
-        help_row(20, (0x06, " A"), (0x07, " AUTOSTARTBRON WIJZIGEN"))
-        help_row(21, (0x06, " H"), (0x07, " HULP VANAF DE BRONKEUZE"))
-        help_band(22, "2: INFO   ANDERE TOETS: TERUG")
-        help_band(23, "P2000T Teletekst Cartridge     v0.5.0")
+        expected_help = layout("HELP")
+        assert b"Toetsen" in expected_help and b"Subpagina" in expected_help
+        assert b"\x06[ P  /  ] N" in expected_help
         assert help_page == expected_help
 
         info_page = run_emulator(
@@ -541,14 +642,8 @@ def test_cartridge_end_to_end() -> None:
         assert b"github.com/ifilot/" in info_page
         assert b"p2000t-teletekst-cartridge" in info_page
         assert b"CET" in info_page or b"CEST" in info_page
-        for row in (0, 22, 23):
-            assert info_page[row * 40:row * 40 + 3] == bytes((4, 29, 7))
-        for row in (2, 8, 13):
-            assert info_page[row * 40] == 3  # Same yellow section headings.
-        for row in (3, 15):
-            assert info_page[row * 40] == 6  # Cyan labels on black.
-        for row in (1, 5, 6, 7, 9, 11, 12, 14, 17, 18, 19, 21):
-            assert info_page[row * 40:(row + 1) * 40] == b" " * 40
+        for row in (1, 22):
+            assert info_page[row*40:(row+1)*40] == layout("INFO")[row*40:(row+1)*40]
         help_back = run_emulator(
             build / "p2000t-emulator", monitor, temp / "help-back.bin",
             650, True, auto_keys="H,2,1",
@@ -566,7 +661,7 @@ def test_cartridge_end_to_end() -> None:
             auto_keys="H,ENTER,STOP",
         )
         assert help_pages.read_text().splitlines() == ["100"]
-        assert b"KIES UW TELETEKSTBRON" in restored
+        assert b"Kies een bron" in restored
 
         reveal_page = bytearray(b" " * 960)
         reveal_page[80:90] = b"NOS Telet "
@@ -695,9 +790,16 @@ def test_cartridge_end_to_end() -> None:
             fail_page=101,
             fail_error=12,
         )
-        assert b"FOUTCODE: 0C" in timeout
-        assert b"FOUT: SERVER REAGEERT NIET" in timeout
-        assert b"DETAIL: HTTP 000 LWIP 00 NET 00" in timeout
+        assert b"Foutcode 0C" in timeout
+        assert b"Server reageert niet" in timeout
+        assert b"HTTP 000   LWIP 00   NET 00" in timeout
+
+        for code, title in [(1, b"Geen verbinding"), (5, b"Serverfout")]:
+            problem = run_emulator(
+                build / "p2000t-emulator", monitor, temp / "problem.bin",
+                450, True, auto_keys="KP1,KP0,KP1", fail_page=101, fail_error=code,
+            )
+            assert title in problem and f"Foutcode {code:02X}".encode() in problem
 
         not_found_input = run_emulator(
             build / "p2000t-emulator",
@@ -724,8 +826,8 @@ def test_cartridge_end_to_end() -> None:
             True,
             stall_fetch=True,
         )
-        assert b"FOUTCODE: 0C" in firmware_timeout
-        assert b"FOUT: SERVER REAGEERT NIET" in firmware_timeout
+        assert b"Foutcode 0C" in firmware_timeout
+        assert b"Server reageert niet" in firmware_timeout
 
         fallback_timeout = run_emulator(
             build / "p2000t-emulator",
@@ -736,10 +838,10 @@ def test_cartridge_end_to_end() -> None:
             stall_fetch=True,
             firmware_fetch_timeout=False,
         )
-        assert b"FOUTCODE: 81" in fallback_timeout
-        assert b"STOP: BRON" in fallback_timeout
-        assert b"v0.5.0" in fallback_timeout[23 * 40:]
-        assert b"FOUT: TIMEOUT" in fallback_timeout
+        assert b"Foutcode 81" in fallback_timeout
+        assert b"STOP\x07Bronnen" in fallback_timeout
+        assert fallback_timeout[40:80] == layout("ERROR")[40:80]
+        assert b"Geen antwoord" in fallback_timeout
 
         wifi_return = run_emulator(
             build / "p2000t-emulator",
@@ -749,7 +851,7 @@ def test_cartridge_end_to_end() -> None:
             True,
             auto_keys="W,STOP",
         )
-        assert b"KIES UW TELETEKSTBRON" in wifi_return
+        assert b"Kies een bron" in wifi_return
 
         secured = run_emulator(
             build / "p2000t-emulator",
@@ -760,6 +862,14 @@ def test_cartridge_end_to_end() -> None:
             wifi_security=1,
         )
         assert b"NOS Telet" in secured
+        assert b"password" not in (temp / "secured.ram").read_bytes()
+        unsupported = run_emulator(
+            build / "p2000t-emulator", monitor, temp / "unsupported.bin",
+            200, True, wifi_security=2,
+        )
+        assert b"Niet ondersteund" in unsupported
+        assert b"Opnieuw zoeken" in unsupported and b"STOP" not in unsupported
+
 
         masked_entry = run_emulator(
             build / "p2000t-emulator",
@@ -769,7 +879,7 @@ def test_cartridge_end_to_end() -> None:
             True,
             wifi_security=1,
         )
-        assert masked_entry[14 * 40 : 14 * 40 + 15] == b"\x07\x1d\x04WACHTWOORD>*"
+        assert masked_entry[12 * 40 + 4] == ord("*") and b"Verborgen" in masked_entry
 
         visible_entry = run_emulator(
             build / "p2000t-emulator",
@@ -780,7 +890,7 @@ def test_cartridge_end_to_end() -> None:
             wifi_security=1,
             password_visible=True,
         )
-        assert visible_entry[14 * 40 : 14 * 40 + 15] == b"\x07\x1d\x04WACHTWOORD>p"
+        assert visible_entry[12 * 40 + 4] == ord("p") and b"Zichtbaar" in visible_entry
 
         legacy = run_emulator(
             build / "p2000t-emulator",
@@ -800,8 +910,8 @@ def test_cartridge_end_to_end() -> None:
             True,
             saved_profile=True,
         )
-        assert b"KIES UW TELETEKSTBRON" in profile
-        assert b"1\x07  NOS TELETEKST" in profile
+        assert b"Kies een bron" in profile
+        assert b"1  \x07NOS Teletekst" in profile
 
         incompatible = run_emulator(
             build / "p2000t-emulator",
@@ -811,4 +921,4 @@ def test_cartridge_end_to_end() -> None:
             True,
             1,
         )
-        assert b"GEEN GEDEELDE P2WP-VERSIE" in incompatible
+        assert b"Geen gedeelde P2WP-versie" in incompatible

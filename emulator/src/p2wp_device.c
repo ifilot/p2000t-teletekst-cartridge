@@ -31,6 +31,8 @@ static uint8_t fetch_state;
 static uint8_t fetch_error;
 static uint8_t profile_state;
 static uint8_t wifi_security;
+static unsigned wifi_connect_frames, wifi_frames_left;
+static uint8_t wifi_result;
 static uint8_t protocol_maximum = P2WP_MAX_VERSION;
 static uint8_t status_length_override;
 static int fetch_stall_after = -1;
@@ -131,10 +133,11 @@ static uint8_t wifi_connect(
     p2wp_frame_t *response
 ) {
     (void)context;
-    if ((wifi_security == 0u && request->payload[1] != 0u) ||
+    if (wifi_security == 2u || (wifi_security == 0u && request->payload[1] != 0u) ||
         (wifi_security == 1u && request->payload[1] < 8u)) {
         return P2WP_ERROR_INVALID_PAYLOAD;
     }
+    wifi_frames_left = wifi_connect_frames;
     response->payload_length = 0u;
     return P2WP_FIRMWARE_COMMAND_OK;
 }
@@ -146,7 +149,7 @@ static uint8_t wifi_status(
 ) {
     (void)context;
     (void)request;
-    response->payload[0] = 2u;
+    response->payload[0] = wifi_frames_left ? 1u : wifi_result;
     response->payload_length = 1u;
     return P2WP_FIRMWARE_COMMAND_OK;
 }
@@ -172,9 +175,11 @@ static uint8_t wifi_profile_connect(
     (void)context;
     (void)request;
     response->payload_length = 0u;
-    return profile_state != 0u
-        ? P2WP_FIRMWARE_COMMAND_OK
-        : P2WP_ERROR_WIFI_BUSY;
+    if (!profile_state) {
+        return P2WP_ERROR_WIFI_BUSY;
+    }
+    wifi_frames_left = wifi_connect_frames;
+    return P2WP_FIRMWARE_COMMAND_OK;
 }
 
 static uint8_t wifi_profile_save(
@@ -213,6 +218,19 @@ static uint8_t teletekst_fetch_start(
     char custom_url[97] = {0};
     if (request->payload[3] == P2WP_TELETEKST_SOURCE_CUSTOM) {
         memcpy(custom_url, request->payload + 5u, request->payload[4]);
+    }
+    if (request->payload[3] == P2WP_TELETEKST_SOURCE_INTERNATIONAL) {
+        if (request->payload[4] == PETSCII_CATALOGUE) {
+            fetch_error = petscii_catalogue(request->payload[2], screen)
+                ? 0u : P2WP_TELETEKST_ERROR_INVALID_DATA;
+            next_subpage = 0u;
+            previous_page = next_page = 0u;
+            fetch_state = fetch_error ? 4u : 3u;
+            response->payload_length = 0u;
+            return P2WP_FIRMWARE_COMMAND_OK;
+        }
+        if (!petscii_channel_url(request->payload[4], custom_url, sizeof(custom_url)))
+            return P2WP_ERROR_INVALID_PAYLOAD;
     }
     previous_page = 0u;
     next_page = 0u;
@@ -467,6 +485,11 @@ void p2wp_device_set_wifi_security(uint8_t security) {
     wifi_security = security;
 }
 
+void p2wp_device_set_wifi_connection(unsigned frames, uint8_t result) {
+    wifi_connect_frames = frames;
+    wifi_result = result;
+}
+
 void p2wp_device_set_flash_path(const char *path) {
     flash_path = path;
     stored_custom_url_length = 0u;
@@ -533,10 +556,15 @@ void p2wp_device_reset(void) {
     next_page = 0u;
     profile_state = 0u;
     wifi_security = 0u;
+    wifi_connect_frames = wifi_frames_left = 0u;
+    wifi_result = 2u;
     memset(screen, 0, sizeof(screen));
 }
 
 void p2wp_device_tick(void) {
+    if (wifi_frames_left) {
+        --wifi_frames_left;
+    }
     if (fetch_timeout_enabled && fetch_state == 1u &&
         ++fetch_stall_ticks >= FETCH_TIMEOUT_TICKS) {
         fetch_state = 4u;
@@ -558,7 +586,11 @@ void p2wp_device_out(uint8_t port, uint8_t value) {
         return;
     }
     p2wp_frame_t response;
-    p2wp_firmware_core_handle(&firmware_core, &request, &response);
+    if (!p2wp_firmware_core_handle(&firmware_core, &request, &response)) {
+        encoded_length = 0u;
+        encoded_position = 0u;
+        return;
+    }
     encoded_length = p2wp_encode(&response, encoded, sizeof(encoded));
     encoded_position = 0u;
 }

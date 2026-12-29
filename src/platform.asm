@@ -7,6 +7,7 @@
 
 SECTION code_user
 
+PUBLIC _platform_rom_error
 PUBLIC _platform_read_key
 PUBLIC _platform_key_status
 PUBLIC _platform_halt
@@ -14,8 +15,8 @@ PUBLIC _platform_clock
 PUBLIC _platform_link_status
 PUBLIC _platform_link_receive
 PUBLIC _platform_link_send
-PUBLIC _platform_clear_screen
 PUBLIC _platform_clear_line
+PUBLIC _platform_spin
 PUBLIC _platform_write_text
 PUBLIC _platform_write_u8
 PUBLIC _platform_write_hex
@@ -29,6 +30,33 @@ PUBLIC _platform_commit_reveal
 PUBLIC _platform_render_page
 PUBLIC fputc_cons_native
 PUBLIC _fputc_cons_native
+
+; @brief Check the same additive sum as the monitor, with interrupts running.
+; @return L is zero on success, nonzero for a bad length or checksum.
+_platform_rom_error:
+    ld hl,($1001)
+    ld de,-$3ffb
+    add hl,de
+    ld a,h
+    or l
+    jr nz,rom_check_done
+    ld de,($1003)             ; D:A holds the signed running sum
+    ld a,e
+    ld hl,$1005
+    ld b,$40                  ; partial first page then 63 full pages
+rom_check_byte:
+    add a,(hl)
+    jr nc,rom_check_next
+    inc d
+rom_check_next:
+    inc l
+    jr nz,rom_check_byte
+    inc h
+    djnz rom_check_byte
+    or d
+rom_check_done:
+    ld l,a
+    ret
 
 ; @brief Blocks in the monitor until a regular key or STOP is available.
 ; @return HL contains the monitor key code; STOP is normalized to 0xfe.
@@ -109,23 +137,37 @@ platform_row_address:
     add hl,de
     ret
 
-; @brief Replaces all 40 visible bytes in each of the 24 rows with spaces.
-; @return No value; AF, BC, DE, and HL are clobbered.
-_platform_clear_screen:
-    ld hl,$5000
-    ld c,24
-platform_clear_screen_row:
-    ld b,40
-    ld a,' '
-platform_clear_screen_byte:
-    ld (hl),a
+; @brief Rotate one white mosaic dot using the displayed cell as the phase.
+; @param[in] SP+2 row: zero-based screen row.
+; @param[in] SP+3 col: first of four reserved cells.
+; @return No value. AF, BC, DE and HL are clobbered.
+_platform_spin:
+    ld hl,2
+    add hl,sp
+    ld a,(hl)
     inc hl
-    djnz platform_clear_screen_byte
-    ld de,40
-    add hl,de
-    dec c
-    jr nz,platform_clear_screen_row
+    ld c,(hl)
+    call platform_row_address
+    ld b,0
+    add hl,bc
+    ld (hl),23                ; white graphics
+    inc hl
+    ld a,(hl)
+    ex de,hl
+    ld hl,spinner_dots
+    ld bc,6
+    cpir                      ; match advances HL, no match selects the wrap byte
+    ld a,(hl)
+    ld (de),a
+    inc de
+    ld a,25
+    ld (de),a
+    inc de
+    ld a,7                    ; white text
+    ld (de),a
     ret
+spinner_dots:
+    defb 33,34,40,96,48,36,33
 
 ; @brief Replaces one visible screen row with spaces.
 ; @param[in] SP+2 row: zero-based screen row supplied by SDCC.
@@ -442,8 +484,8 @@ platform_present_screen_row:
     out ($30),a
     ret
 
-; @brief Formats the date/time fields stored in viewer_state_t.
-; @param[in] SP+2 state: pointer to the viewer state byte layout.
+; @brief Formats the date/time fields stored in clock_data.
+; @param[in] SP+2 state: pointer to the clock record byte layout.
 ; @param[out] SP+4 out: destination display-byte buffer.
 ; @return HL contains the number of bytes written.
 ; @note IX is restored; the other working registers are clobbered.
@@ -458,10 +500,10 @@ _platform_format_clock:
     push hl
     pop ix
     ld b,0
-    ld a,(ix+24)             ; clock_has_date
+    ld a,(ix+8)             ; clock_has_date
     or a
     jr z,platform_clock_time
-    ld a,(ix+22)             ; weekday * 2
+    ld a,(ix+6)             ; weekday * 2
     add a,a
     ld l,a
     ld h,0
@@ -472,11 +514,11 @@ _platform_format_clock:
     call platform_clock_copy2
     ld a,' '
     call platform_clock_put
-    ld a,(ix+19)
+    ld a,(ix+3)
     call platform_clock_two_digits
     ld a,'.'
     call platform_clock_put
-    ld a,(ix+20)             ; (month - 1) * 3
+    ld a,(ix+4)             ; (month - 1) * 3
     dec a
     ld l,a
     add a,a
@@ -498,26 +540,15 @@ _platform_format_clock:
     ld a,' '
     call platform_clock_put
 platform_clock_time:
-    ld a,(ix+16)
-    call platform_clock_two_digits
-    ld a,':'
-    ld c,(ix+0)              ; P2000T source has the blinking colon
-    dec c
-    jr nz,platform_clock_colon
-    ld c,(ix+25)
-    dec c
-    jr nz,platform_clock_colon
-    ld a,' '
-platform_clock_colon:
-    call platform_clock_put
-    ld a,(ix+17)
-    call platform_clock_two_digits
     ld a,(ix+0)
-    dec a
-    jr z,platform_clock_done
+    call platform_clock_two_digits
     ld a,':'
     call platform_clock_put
-    ld a,(ix+18)
+    ld a,(ix+1)
+    call platform_clock_two_digits
+    ld a,':'
+    call platform_clock_put
+    ld a,(ix+2)
     call platform_clock_two_digits
 platform_clock_done:
     ld l,b
@@ -566,20 +597,20 @@ platform_weekdays:
 platform_months:
     defb "janfebmrtaprmeijunjulaugsepoktnovdec"
 
-; @brief Advances viewer_state_t's cached clock at each half-second boundary.
-; @param[in,out] HL Fastcall pointer to mutable viewer state.
+; @brief Advances clock_data's cached clock at each half-second boundary.
+; @param[in,out] HL Fastcall pointer to mutable clock record.
 ; @return HL is one when the displayed clock changed, otherwise zero.
 ; @note IX is restored; AF, BC, and DE are clobbered.
 _platform_advance_clock:
     push ix
     push hl
     pop ix
-    ld a,(ix+23)
+    ld a,(ix+7)
     or a
     jp z,platform_clock_unchanged
     ld hl,($6010)
-    ld e,(ix+26)
-    ld d,(ix+27)
+    ld e,(ix+10)
+    ld d,(ix+11)
     or a
     sbc hl,de
     bit 7,h
@@ -587,62 +618,62 @@ _platform_advance_clock:
     ld hl,($6010)
     ld de,25
     add hl,de
-    ld (ix+26),l
-    ld (ix+27),h
-    ld a,(ix+25)
+    ld (ix+10),l
+    ld (ix+11),h
+    ld a,(ix+9)
     xor 1
-    ld (ix+25),a
+    ld (ix+9),a
     jr nz,platform_clock_changed
-    inc (ix+18)
-    ld a,(ix+18)
+    inc (ix+2)
+    ld a,(ix+2)
     cp 60
     jr c,platform_clock_changed
-    ld (ix+18),0
-    inc (ix+17)
-    ld a,(ix+17)
+    ld (ix+2),0
+    inc (ix+1)
+    ld a,(ix+1)
     cp 60
     jr c,platform_clock_changed
-    ld (ix+17),0
-    inc (ix+16)
-    ld a,(ix+16)
+    ld (ix+1),0
+    inc (ix+0)
+    ld a,(ix+0)
     cp 24
     jr c,platform_clock_changed
-    ld (ix+16),0
-    ld a,(ix+24)
+    ld (ix+0),0
+    ld a,(ix+8)
     or a
     jr z,platform_clock_changed
-    inc (ix+22)
-    ld a,(ix+22)
+    inc (ix+6)
+    ld a,(ix+6)
     cp 7
     jr c,platform_clock_weekday_ready
-    ld (ix+22),0
+    ld (ix+6),0
 platform_clock_weekday_ready:
-    ld a,(ix+20)
+    ld a,(ix+4)
     dec a
     ld l,a
     ld h,0
     ld de,platform_month_days
     add hl,de
     ld c,(hl)
-    ld a,(ix+20)
+    ld a,(ix+4)
     cp 2
     jr nz,platform_clock_days_ready
-    ld a,(ix+21)
+    ld a,(ix+5)
     and 3
     jr nz,platform_clock_days_ready
     inc c
 platform_clock_days_ready:
-    inc (ix+19)
+    inc (ix+3)
     ld a,c
-    cp (ix+19)
+    cp (ix+3)
     jr nc,platform_clock_changed
-    ld (ix+19),1
-    inc (ix+20)
-    ld a,(ix+20)
+    ld (ix+3),1
+    inc (ix+4)
+    ld a,(ix+4)
     cp 13
     jr c,platform_clock_changed
-    ld (ix+20),1
-    inc (ix+21)
+    ld (ix+4),1
+    inc (ix+5)
 platform_clock_changed:
     ld hl,1
     pop ix

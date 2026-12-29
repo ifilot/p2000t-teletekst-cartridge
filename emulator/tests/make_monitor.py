@@ -3,6 +3,11 @@
 import sys
 image=bytearray(b'\xff'*4096)
 def put(address,data): image[address:address+len(data)]=data
+# Reset into the maintenance entry. The cartridge must explicitly enable
+# keyboard interrupts through the monitor jump table before waiting for a tick.
+put(0x0000,b'\xf3\xc3\x10\x10')
+put(0x001b,b'\xed\x56\xc9')       # IM 1, RET
+put(0x0020,b'\x3e\x40\xd3\x10\xfb\xc9')
 put(0x0026,b'\xc3\x00\x01')       # blocking read -> 0100
 put(0x0029,b'\xc3\x10\x01')       # key available -> 0110
 put(0x002c,b'\xc3\x20\x01')       # clear queue -> 0120

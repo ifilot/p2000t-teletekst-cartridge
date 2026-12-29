@@ -1,70 +1,43 @@
 /**
  * @file ui.h
- * @brief Shared SAA5050 screen-layout primitives for cartridge menus.
- *
+ * @brief One packed workspace for screen composition and viewer output.
  * SPDX-License-Identifier: GPL-3.0-only
- * This file is part of the P2000T Teletekst cartridge and is licensed under
- * version 3 of the GNU General Public License. See the repository LICENSE.
  */
-
-#ifndef P2000T_UI_H_
-#define P2000T_UI_H_
-
-#include <stdint.h>
-
+#ifndef PORT1_UI_H
+#define PORT1_UI_H
+#include "app.h"
+#include "layouts.h"
+/** Staging frame. Callers must finish composing before presenting it. */
+extern uint8_t frame[960];
+/** Address of a zero-based packed display cell. */
+#define CELL(y, x) (frame + 40u * (y) + (x))
+/** Copy the packed frame to the visible columns of video RAM. */
+#define PRESENT() platform_present_screen(frame)
 /**
- * @brief Draws the 14-row cartridge mosaic at the requested screen row.
- * @param[in] row First destination row.
+ * @brief Compose a menu without presenting it.
+ * @param[in] id Layout from screens.py.
  */
-void ui_draw_logo(uint8_t row);
-
+void compose(uint8_t id);
 /**
- * @brief Draws the complete cartridge opening screen.
+ * @brief Present a complete static menu.
+ * @param[in] id Layout from screens.py.
  */
-void ui_opening_screen(void);
-
+void show(uint8_t id);
 /**
- * @brief Waits for a key while running the 60-second opening countdown.
- * @return One if the countdown elapsed, or zero if a key was pressed.
+ * @brief Read one case-insensitive command or a special key.
+ * @return Normalized command byte.
  */
-uint8_t ui_wait_opening(void);
-
+uint8_t key(void);
 /**
- * @brief Writes a white-on-blue full-width title row.
- * @param[in] row Screen row.
- * @param[in] text Null-terminated text after the control-byte prefix.
+ * @brief Show the keyboard and build reference until dismissed.
  */
-void ui_title(uint8_t row, const char *text);
-
+void help(void);
 /**
- * @brief Writes a blue-on-white full-width content row.
- * @param[in] row Screen row.
- * @param[in] text Null-terminated text after the control-byte prefix.
+ * @brief Edit a server URL or password across 32-column input rows.
+ * @param[in,out] data Length byte followed by input storage.
+ * @param[in] limit Field capacity (96 for URL, 63 for password).
+ * @param[in] masked Replace visible input with stars.
+ * @return True on Enter, false on STOP.
  */
-void ui_panel(uint8_t row, const char *text);
-
-/** Action rows use the same white-on-blue style as title rows. */
-#define ui_action ui_title
-
-/**
- * @brief Draws a blue mosaic separator across one row.
- * @param[in] row Screen row.
- */
-void ui_rule(uint8_t row);
-
-/**
- * @brief Draws the standard cartridge version footer on row 23.
- */
-void ui_footer(void);
-
-/**
- * @brief Shows help page two with build information and the project URL.
- */
-void ui_build_info(void);
-
-/**
- * @brief Shows the styled Wi-Fi profile-save confirmation screen.
- */
-void ui_save_prompt(void);
-
-#endif  // P2000T_UI_H_
+uint8_t edit(uint8_t *data, uint8_t limit, uint8_t masked);
+#endif

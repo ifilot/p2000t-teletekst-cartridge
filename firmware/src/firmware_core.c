@@ -1,16 +1,11 @@
 #include "firmware_core.h"
 
 #include "teletekst.h"
+#include "custom_endpoint.h"
 #include "version.h"
 #include "wifi_profile.h"
 
 #include <string.h>
-
-enum {
-    WIFI_MAX_PASSWORD = 63u,
-    TELETEKST_CHUNK_COUNT = 4u,
-    TELETEKST_CUSTOM_URL_MAX = 96u,
-};
 
 static void make_error(
     const p2wp_frame_t *request,
@@ -129,7 +124,7 @@ static bool platform_payload_is_valid(const p2wp_frame_t *request) {
 
         case P2WP_TYPE_WIFI_CONNECT:
             return request->payload_length >= 2u &&
-                request->payload[1] <= WIFI_MAX_PASSWORD &&
+                request->payload[1] <= WIFI_PROFILE_MAX_PASSWORD &&
                 request->payload_length ==
                     (uint16_t)(2u + request->payload[1]);
 
@@ -156,24 +151,31 @@ static bool platform_payload_is_valid(const p2wp_frame_t *request) {
                 return request->version >= 7u &&
                     request->payload_length == 4u;
             }
+            if (request->payload[3] == P2WP_TELETEKST_SOURCE_INTERNATIONAL) {
+                return request->version >= 8u && request->payload_length == 5u &&
+                    (request->payload[4] < PETSCII_CHANNEL_COUNT ||
+                     (request->payload[4] == PETSCII_CATALOGUE &&
+                      request->payload[2] < 4u));
+            }
             if (request->payload[3] != P2WP_TELETEKST_SOURCE_CUSTOM ||
                 request->version < 4u || request->payload_length < 5u) {
                 return false;
             }
             const uint8_t url_length = request->payload[4];
-            return url_length > 0u && url_length <= TELETEKST_CUSTOM_URL_MAX &&
+            return url_length > 0u && url_length <= CUSTOM_ENDPOINT_URL_MAX &&
                 request->payload_length == (uint16_t)(5u + url_length);
         }
 
         case P2WP_TYPE_TELETEKST_FETCH_ROWS:
             return request->payload_length == 1u &&
-                request->payload[0] < TELETEKST_CHUNK_COUNT;
+                request->payload[0] <
+                    TELETEKST_DISPLAY_ROWS / P2WP_TELETEKST_ROWS_PER_CHUNK;
 
         case P2WP_TYPE_TELETEKST_CUSTOM_URL_SAVE:
             return request->version >= 5u &&
                 request->payload_length >= 2u &&
                 request->payload[0] > 0u &&
-                request->payload[0] <= TELETEKST_CUSTOM_URL_MAX &&
+                request->payload[0] <= CUSTOM_ENDPOINT_URL_MAX &&
                 request->payload_length ==
                     (uint16_t)(1u + request->payload[0]);
 
@@ -197,8 +199,10 @@ static void clear_sensitive_request(
         offset = 1u;
         length = request->payload[0];
     }
-    const size_t available = request->payload_length > offset
-        ? request->payload_length - offset
+    const size_t bounded_length = request->payload_length < P2WP_MAX_PAYLOAD
+        ? request->payload_length : P2WP_MAX_PAYLOAD;
+    const size_t available = bounded_length > offset
+        ? bounded_length - offset
         : 0u;
     if (length > available) {
         length = available;
@@ -230,6 +234,7 @@ void p2wp_firmware_core_init(
 
 void p2wp_firmware_core_reset(p2wp_firmware_core_t *core) {
     core->session_version = P2WP_BOOTSTRAP_VERSION;
+    core->payload_limit = P2WP_MAX_PAYLOAD;
     core->session_valid = false;
     core->cached_request_valid = false;
 }
@@ -244,11 +249,18 @@ void p2wp_firmware_core_set_protocol_range(
     p2wp_firmware_core_reset(core);
 }
 
-void p2wp_firmware_core_handle(
+bool p2wp_firmware_core_handle(
     p2wp_firmware_core_t *core,
     p2wp_frame_t *request,
     p2wp_frame_t *response
 ) {
+    // HELLO is a bootstrap transaction and can renegotiate a smaller session.
+    if (request->payload_length > P2WP_MAX_PAYLOAD ||
+        (request->type != P2WP_TYPE_HELLO && core->session_valid &&
+         request->payload_length > core->payload_limit)) {
+        clear_sensitive_request(core, request);
+        return false;
+    }
     bool cache_response = false;
     const uint16_t identity = p2wp_frame_identity(request);
     if (core->cached_request_valid &&
@@ -303,7 +315,8 @@ void p2wp_firmware_core_handle(
             const uint16_t negotiated_limit = host_limit < P2WP_MAX_PAYLOAD
                 ? host_limit
                 : P2WP_MAX_PAYLOAD;
-            if (negotiated_limit == 0u) {
+            // A successful bootstrap response itself requires eight bytes.
+            if (negotiated_limit < 8u) {
                 make_error(request, response, P2WP_ERROR_INVALID_PAYLOAD);
                 break;
             }
@@ -314,11 +327,15 @@ void p2wp_firmware_core_handle(
                 core->operations->capabilities != NULL
                     ? core->operations->capabilities(core->platform_context)
                     : P2WP_CAPABILITY_ECHO;
+            if (negotiated_limit < TELETEKST_COLUMNS * P2WP_TELETEKST_ROWS_PER_CHUNK) {
+                response->payload[5] &= (uint8_t)~P2WP_CAPABILITY_INTERNET;
+            }
             response->payload[6] = (uint8_t)negotiated_limit;
             response->payload[7] = (uint8_t)(negotiated_limit >> 8u);
             response->payload_length = 8u;
             core->cached_request_valid = false;
             core->session_version = selected;
+            core->payload_limit = negotiated_limit;
             core->session_valid = true;
             cache_response = true;
             break;
@@ -376,6 +393,11 @@ void p2wp_firmware_core_handle(
         }
     }
 
+    if (cache_response && response->payload_length > core->payload_limit) {
+        // Preserve retry identity even if a platform command produced too much
+        // data: replay the error rather than repeat any completed side effects.
+        make_error(request, response, P2WP_ERROR_INTERNAL);
+    }
     if (cache_response) {
         core->cached_request_type = request->type;
         core->cached_request_sequence = request->sequence;
@@ -386,4 +408,5 @@ void p2wp_firmware_core_handle(
 
 finish:
     clear_sensitive_request(core, request);
+    return true;
 }

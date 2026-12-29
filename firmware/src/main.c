@@ -5,6 +5,8 @@
 #include "custom_endpoint.h"
 #include "custom_url_store.h"
 #include "wifi_profile.h"
+#include "network_activity.h"
+#include "dutch_time.h"
 #include "github_ca.h"
 #include "nos_teletekst_ca.h"
 #include "p2000t_teletekst_ca.h"
@@ -18,12 +20,14 @@
 #include "lwip/altcp_tls.h"
 #include "lwip/apps/http_client.h"
 #include "lwip/dns.h"
+#include "lwip/netif.h"
 #include "lwip/udp.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/platform_util.h"
 #include "pico/cyw43_arch.h"
 #include "pico/flash.h"
 #include "pico/multicore.h"
+#include "pico/rand.h"
 #include "pico/stdlib.h"
 #include "pico/sync.h"
 #include "pico/time.h"
@@ -53,7 +57,6 @@ enum {
 #define WIFI_CONNECT_TIMEOUT_MS 30000u
 #define WIFI_FAILURE_CONFIRM_MS 2000u
 #define WIFI_MAX_RESULTS 9u
-#define WIFI_MAX_PASSWORD 63u
 #define TELETEKST_NOS_HOST "teletekst-data.nos.nl"
 #define TELETEKST_P2000T_HOST "teletekst.philips-p2000t.nl"
 #define TELETEKST_ARCHIVE_HOST "teletekstarchief.nl"
@@ -61,11 +64,8 @@ enum {
 #define TELETEKST_P2000T_PORT 443u
 #define TELETEKST_ARCHIVE_PORT 443u
 #define TELETEKST_FETCH_TIMEOUT_MS 60000u
-#define TELETEKST_ROWS_PER_CHUNK 6u
 #define TELETEKST_CHUNK_SIZE \
-    (TELETEKST_COLUMNS * TELETEKST_ROWS_PER_CHUNK)
-#define TELETEKST_CHUNK_COUNT \
-    (TELETEKST_DISPLAY_ROWS / TELETEKST_ROWS_PER_CHUNK)
+    (TELETEKST_COLUMNS * P2WP_TELETEKST_ROWS_PER_CHUNK)
 #define NTP_HOST "time.cloudflare.com"
 #define NTP_PORT 123u
 #define NTP_PACKET_SIZE 48u
@@ -187,7 +187,7 @@ static absolute_time_t wifi_scan_deadline;
 static absolute_time_t wifi_connect_deadline;
 static absolute_time_t wifi_failure_deadline;
 static char wifi_ssid[33];
-static char wifi_password[WIFI_MAX_PASSWORD + 1u];
+static char wifi_password[WIFI_PROFILE_MAX_PASSWORD + 1u];
 static uint32_t wifi_connect_auth;
 static uint8_t stored_profile_state;
 static uint8_t stored_profile_error;
@@ -198,6 +198,8 @@ static uint8_t stored_profile_password[WIFI_PROFILE_MAX_PASSWORD];
 static uint8_t stored_profile_password_length;
 static uint32_t stored_profile_auth;
 static uint8_t stored_custom_url_operation;
+static bool stored_custom_url_failed;
+static bool stored_settings_failed;
 static uint8_t stored_custom_url_length;
 static char stored_custom_url[CUSTOM_ENDPOINT_URL_MAX];
 static uint8_t stored_auto_start_source;
@@ -213,6 +215,8 @@ static bool teletekst_fetch_requested;
 static bool teletekst_http_overflow;
 static bool teletekst_tls_cleanup_pending;
 static bool teletekst_http_active;
+static bool teletekst_dns_pending;
+static uintptr_t teletekst_dns_generation;
 static bool teletekst_forced_timeout;
 static absolute_time_t teletekst_fetch_deadline;
 static struct altcp_pcb *teletekst_http_connection;
@@ -228,6 +232,7 @@ static uint16_t teletekst_next_page;
 static char teletekst_custom_url[CUSTOM_ENDPOINT_URL_MAX + 1u];
 static uint8_t teletekst_custom_url_length;
 static char teletekst_host[CUSTOM_ENDPOINT_HOST_MAX + 1u];
+static uint16_t teletekst_port;
 static char teletekst_path[CUSTOM_ENDPOINT_REQUEST_PATH_MAX];
 static struct altcp_tls_config *teletekst_tls_config;
 static const char *teletekst_tls_hostname;
@@ -236,6 +241,10 @@ static altcp_allocator_t teletekst_tls_allocator;
 static httpc_connection_t teletekst_http_settings;
 static struct udp_pcb *ntp_pcb;
 static bool ntp_request_active;
+static bool ntp_dns_pending;
+static uintptr_t ntp_dns_generation;
+static ip_addr_t ntp_server_address;
+static uint8_t ntp_request_token[8];
 static bool clock_valid;
 static uint32_t clock_unix_seconds;
 static absolute_time_t clock_reference;
@@ -244,6 +253,7 @@ static absolute_time_t ntp_request_deadline;
 static uint8_t version_check_state;
 static uint8_t version_check_error;
 static bool version_check_requested;
+static bool version_check_active;
 static bool version_http_overflow;
 static bool version_tls_cleanup_pending;
 static size_t version_http_length;
@@ -276,114 +286,76 @@ static uint32_t clock_now(void) {
     return seconds;
 }
 
-/** Convert a Unix timestamp to Dutch local date and time (CET/CEST). */
-static bool clock_local_components(uint32_t unix_time, uint8_t result[7]) {
-    if (unix_time == 0u) {
-        memset(result, 0, 7u);
-        return false;
-    }
-    const uint32_t days = unix_time / 86400u;
-    uint32_t first_day = 0u;
-    unsigned year = 1970u;
-    while (true) {
-        const bool leap = (year % 4u == 0u && year % 100u != 0u) ||
-                          year % 400u == 0u;
-        const uint32_t year_days = leap ? 366u : 365u;
-        if (days < first_day + year_days) {
-            break;
-        }
-        first_day += year_days;
-        ++year;
-    }
-    const bool leap = (year % 4u == 0u && year % 100u != 0u) ||
-                      year % 400u == 0u;
-    // Sunday is zero; Unix day zero (1970-01-01) was Thursday.
-    const uint32_t march_31 = first_day + 31u + 28u + (leap ? 1u : 0u) + 30u;
-    const uint32_t october_31 = first_day + 304u;
-    const uint32_t dst_start_day = march_31 - ((march_31 + 4u) % 7u);
-    const uint32_t dst_end_day = october_31 - ((october_31 + 4u) % 7u);
-    const uint32_t dst_start = dst_start_day * 86400u + 3600u;
-    const uint32_t dst_end = dst_end_day * 86400u + 3600u;
-    const uint32_t offset = 3600u +
-        (unix_time >= dst_start && unix_time < dst_end ? 3600u : 0u);
-    const uint32_t local_time = unix_time + offset;
-    const uint32_t local_days = local_time / 86400u;
-    const uint32_t day_seconds = local_time % 86400u;
-    first_day = 0u;
-    year = 1970u;
-    while (true) {
-        const bool local_leap =
-            (year % 4u == 0u && year % 100u != 0u) || year % 400u == 0u;
-        const uint32_t year_days = local_leap ? 366u : 365u;
-        if (local_days < first_day + year_days) {
-            break;
-        }
-        first_day += year_days;
-        ++year;
-    }
-    const bool local_leap =
-        (year % 4u == 0u && year % 100u != 0u) || year % 400u == 0u;
-    static const uint8_t month_days[12] = {
-        31u, 28u, 31u, 30u, 31u, 30u, 31u, 31u, 30u, 31u, 30u, 31u
-    };
-    uint32_t day_of_year = local_days - first_day;
-    unsigned month = 0u;
-    while (month < 11u) {
-        uint32_t days_in_month = month_days[month];
-        if (month == 1u && local_leap) {
-            ++days_in_month;
-        }
-        if (day_of_year < days_in_month) {
-            break;
-        }
-        day_of_year -= days_in_month;
-        ++month;
-    }
-    result[0] = (uint8_t)(day_seconds / 3600u);
-    result[1] = (uint8_t)((day_seconds / 60u) % 60u);
-    result[2] = (uint8_t)(day_seconds % 60u);
-    result[3] = (uint8_t)(day_of_year + 1u);
-    result[4] = (uint8_t)(month + 1u);
-    result[5] = (uint8_t)(year - 2000u);
-    // Sunday is zero; Unix day zero (1970-01-01) was Thursday.
-    result[6] = (uint8_t)((local_days + 4u) % 7u);
-    return true;
+/** @brief Release an NTP transaction and schedule a bounded retry. */
+static void ntp_retry(void) {
+    ntp_request_active = false;
+    ntp_dns_pending = false;
+    ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
 }
 
-/** Send one minimal NTP client request to a resolved server address. */
+/**
+ * @brief Send an NTP request with an opaque timestamp echoed by the server.
+ * @param[in] address Resolved server address, borrowed for this call.
+ */
 static void ntp_send_request(const ip_addr_t *address) {
     if (ntp_pcb == NULL) {
+        ntp_retry();
         return;
     }
     struct pbuf *packet = pbuf_alloc(PBUF_TRANSPORT, NTP_PACKET_SIZE, PBUF_RAM);
     if (packet == NULL) {
-        ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
+        ntp_retry();
         return;
     }
     memset(packet->payload, 0, NTP_PACKET_SIZE);
     ((uint8_t *)packet->payload)[0] = 0x23u; // NTP v4 client request.
+    // The clock is initially unknown. Use a fresh opaque transmit timestamp
+    // for request correlation; the server echoes these bytes as originate time.
+    const uint64_t token = get_rand_64();
+    memcpy(ntp_request_token, &token, sizeof(ntp_request_token));
+    memcpy((uint8_t *)packet->payload + 40u, ntp_request_token, 8u);
+    ip_addr_copy(ntp_server_address, *address);
+    ntp_dns_pending = false;
     if (udp_sendto(ntp_pcb, packet, address, NTP_PORT) == ERR_OK) {
         ntp_request_active = true;
         ntp_request_deadline = make_timeout_time_ms(NTP_RETRY_MS);
     } else {
-        ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
+        ntp_retry();
     }
     pbuf_free(packet);
 }
 
-/** Continue an NTP request after asynchronous DNS resolution. */
+/**
+ * @brief Continue only the current unexpired NTP DNS lookup.
+ * @param[in] name Resolved name (unused).
+ * @param[in] address Resolved address, or NULL on lookup failure.
+ * @param[in] arg Lookup generation encoded as an opaque pointer.
+ */
 static void ntp_dns_found(const char *name, const ip_addr_t *address, void *arg) {
     (void)name;
-    (void)arg;
+    if (!ntp_request_active || !ntp_dns_pending ||
+        (uintptr_t)arg != ntp_dns_generation) {
+        return;
+    }
+    if (time_reached(ntp_request_deadline)) {
+        ntp_retry();
+        return;
+    }
     if (address == NULL) {
-        ntp_request_active = false;
-        ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
+        ntp_retry();
         return;
     }
     ntp_send_request(address);
 }
 
-/** Accept an NTP transmit timestamp and establish the Pico's wall clock. */
+/**
+ * @brief Publish time only from a matching, synchronized NTP server reply.
+ * @param[in] arg Callback context (unused).
+ * @param[in] pcb Receiving socket, which must be the current NTP socket.
+ * @param[in] packet Received buffer; freed on every path.
+ * @param[in] address Sender address, which must match the resolved server.
+ * @param[in] port Sender port, which must be 123.
+ */
 static void ntp_receive(
     void *arg,
     struct udp_pcb *pcb,
@@ -392,39 +364,47 @@ static void ntp_receive(
     u16_t port
 ) {
     (void)arg;
-    (void)pcb;
-    (void)address;
-    (void)port;
-    uint8_t timestamp[4];
-    if (packet->tot_len >= NTP_PACKET_SIZE &&
-        pbuf_copy_partial(packet, timestamp, sizeof(timestamp), 40u) ==
-            sizeof(timestamp)) {
+    uint8_t reply[NTP_PACKET_SIZE];
+    if (ntp_request_active && !ntp_dns_pending &&
+        !time_reached(ntp_request_deadline) && pcb == ntp_pcb &&
+        address != NULL && ip_addr_cmp(address, &ntp_server_address) &&
+        port == NTP_PORT && packet->tot_len >= NTP_PACKET_SIZE &&
+        pbuf_copy_partial(packet, reply, sizeof(reply), 0u) == sizeof(reply) &&
+        (reply[0] >> 6u) != 3u && (reply[0] & 7u) == 4u &&
+        (((reply[0] >> 3u) & 7u) == 3u ||
+         ((reply[0] >> 3u) & 7u) == 4u) &&
+        reply[1] >= 1u && reply[1] <= 15u &&
+        memcmp(reply + 24u, ntp_request_token, 8u) == 0) {
         const uint32_t ntp_seconds =
-            ((uint32_t)timestamp[0] << 24u) |
-            ((uint32_t)timestamp[1] << 16u) |
-            ((uint32_t)timestamp[2] << 8u) |
-            (uint32_t)timestamp[3];
+            ((uint32_t)reply[40] << 24u) |
+            ((uint32_t)reply[41] << 16u) |
+            ((uint32_t)reply[42] << 8u) |
+            (uint32_t)reply[43];
         if (ntp_seconds >= NTP_UNIX_EPOCH_OFFSET) {
             mutex_enter_blocking(&wifi_mutex);
             clock_unix_seconds = ntp_seconds - NTP_UNIX_EPOCH_OFFSET;
             clock_reference = get_absolute_time();
             clock_valid = true;
             mutex_exit(&wifi_mutex);
+            ntp_request_active = false;
             ntp_next_attempt = make_timeout_time_ms(NTP_RESYNC_MS);
         }
     }
-    ntp_request_active = false;
     pbuf_free(packet);
 }
 
 /** Start or periodically resynchronize the wall clock while Wi-Fi is up. */
 static void ntp_service(bool connected) {
     if (!connected) {
+        if (ntp_request_active) {
+            ntp_request_active = false;
+            ntp_dns_pending = false;
+            ntp_next_attempt = get_absolute_time();
+        }
         return;
     }
     if (ntp_request_active && time_reached(ntp_request_deadline)) {
-        ntp_request_active = false;
-        ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
+        ntp_retry();
     }
     if (ntp_request_active || !time_reached(ntp_next_attempt)) {
         return;
@@ -438,14 +418,17 @@ static void ntp_service(bool connected) {
         udp_recv(ntp_pcb, ntp_receive, NULL);
     }
     ip_addr_t address;
-    const err_t result = dns_gethostbyname(NTP_HOST, &address, ntp_dns_found, NULL);
+    ntp_request_active = true;
+    ntp_dns_pending = true;
+    ++ntp_dns_generation;
+    ntp_request_deadline = make_timeout_time_ms(NTP_RETRY_MS);
+    const err_t result = dns_gethostbyname(
+        NTP_HOST, &address, ntp_dns_found, (void *)ntp_dns_generation
+    );
     if (result == ERR_OK) {
         ntp_send_request(&address);
     } else if (result != ERR_INPROGRESS) {
-        ntp_next_attempt = make_timeout_time_ms(NTP_RETRY_MS);
-    } else {
-        ntp_request_active = true;
-        ntp_request_deadline = make_timeout_time_ms(NTP_RETRY_MS);
+        ntp_retry();
     }
 }
 
@@ -716,6 +699,60 @@ static void teletekst_cleanup_tls(void) {
 }
 
 /**
+ * @brief Start HTTP only after DNS has completed and cached the hostname.
+ *
+ * Called immediately after a cached lookup or from the DNS callback, before
+ * another poll can expire the cache entry. This preserves the original Host
+ * header and TLS hostname without giving lwIP HTTP a pending DNS callback.
+ */
+static void teletekst_start_http(void) {
+    const err_t result = httpc_get_file_dns(
+        teletekst_host,
+        teletekst_port,
+        teletekst_path,
+        &teletekst_http_settings,
+        teletekst_receive,
+        NULL,
+        NULL
+    );
+    if (result != ERR_OK) {
+        teletekst_http_connection = NULL;
+        mutex_enter_blocking(&wifi_mutex);
+        teletekst_http_active = false;
+        teletekst_lwip_error = (int8_t)result;
+        mutex_exit(&wifi_mutex);
+        if (teletekst_tls_config != NULL) {
+            altcp_tls_free_config(teletekst_tls_config);
+            teletekst_tls_config = NULL;
+        }
+        teletekst_set_failed(teletekst_request_start_error(result));
+    }
+}
+
+/** Ignore expired DNS replies so they cannot affect a subsequent fetch. */
+static void teletekst_dns_found(
+    const char *name,
+    const ip_addr_t *address,
+    void *argument
+) {
+    (void)name;
+    if (!teletekst_dns_pending ||
+        (uintptr_t)argument != teletekst_dns_generation) {
+        return;
+    }
+    teletekst_dns_pending = false;
+    if (address != NULL) {
+        teletekst_start_http();
+        return;
+    }
+    mutex_enter_blocking(&wifi_mutex);
+    teletekst_http_active = false;
+    mutex_exit(&wifi_mutex);
+    teletekst_tls_cleanup_pending = true;
+    teletekst_set_failed(TELETEKST_ERROR_DNS);
+}
+
+/**
  * @brief Start a Teletekst request queued by the mailbox core.
  *
  * This core-0 routine selects the endpoint and trust root, formats the API
@@ -805,7 +842,11 @@ static void teletekst_start_requested_fetch(void) {
         return;
     }
 
-    teletekst_tls_hostname = host;
+    if (host != teletekst_host) {
+        snprintf(teletekst_host, sizeof(teletekst_host), "%s", host);
+    }
+    teletekst_port = port;
+    teletekst_tls_hostname = teletekst_host;
     teletekst_tls_insecure = source == P2WP_TELETEKST_SOURCE_CUSTOM;
     teletekst_tls_config = NULL;
     teletekst_http_connection = NULL;
@@ -841,26 +882,29 @@ static void teletekst_start_requested_fetch(void) {
     teletekst_http_active = true;
     mutex_exit(&wifi_mutex);
     teletekst_fetch_deadline = make_timeout_time_ms(TELETEKST_FETCH_TIMEOUT_MS);
-    const err_t result = httpc_get_file_dns(
-        host,
-        port,
-        teletekst_path,
-        &teletekst_http_settings,
-        teletekst_receive,
-        NULL,
-        NULL
+    // Resolve before HTTP allocates its state. Aborting httpc while its DNS
+    // callback is pending would leave that callback pointing to freed memory.
+    ip_addr_t address;
+    ++teletekst_dns_generation;
+    teletekst_dns_pending = true;
+    const err_t result = dns_gethostbyname(
+        teletekst_host,
+        &address,
+        teletekst_dns_found,
+        (void *)teletekst_dns_generation
     );
-    if (result != ERR_OK) {
-        teletekst_http_connection = NULL;
+    if (result == ERR_OK) {
+        teletekst_dns_pending = false;
+        teletekst_start_http();
+    } else if (result != ERR_INPROGRESS) {
+        teletekst_dns_pending = false;
         mutex_enter_blocking(&wifi_mutex);
         teletekst_http_active = false;
         teletekst_lwip_error = (int8_t)result;
         mutex_exit(&wifi_mutex);
-        if (teletekst_tls_config != NULL) {
-            altcp_tls_free_config(teletekst_tls_config);
-            teletekst_tls_config = NULL;
-        }
-        teletekst_set_failed(teletekst_request_start_error(result));
+        teletekst_tls_cleanup_pending = true;
+        teletekst_set_failed(result == ERR_MEM
+            ? TELETEKST_ERROR_OUT_OF_MEMORY : TELETEKST_ERROR_DNS);
     }
 }
 
@@ -877,8 +921,14 @@ static void teletekst_check_fetch_deadline(void) {
         altcp_abort(connection);
         return;
     }
-    // DNS is still pending. Keep the request active so its eventual callback
-    // can release the HTTP state, but expose a terminal timeout immediately.
+    // DNS owns only a generation token, not HTTP/TLS state. Invalidate the
+    // reply and release this fetch immediately so a corrected URL can retry.
+    teletekst_dns_pending = false;
+    teletekst_forced_timeout = false;
+    mutex_enter_blocking(&wifi_mutex);
+    teletekst_http_active = false;
+    mutex_exit(&wifi_mutex);
+    teletekst_tls_cleanup_pending = true;
     teletekst_set_failed(TELETEKST_ERROR_TIMEOUT);
 }
 
@@ -1006,6 +1056,9 @@ static void version_cleanup_tls(void) {
         altcp_tls_free_config(version_tls_config);
         version_tls_config = NULL;
     }
+    mutex_enter_blocking(&wifi_mutex);
+    version_check_active = false;
+    mutex_exit(&wifi_mutex);
 }
 
 /** Start an explicitly queued latest-release lookup. */
@@ -1019,6 +1072,7 @@ static void version_start_requested_check(void) {
         return;
     }
     if (!connected) {
+        version_tls_cleanup_pending = true;
         version_set_failed(VERSION_CHECK_ERROR_NOT_CONNECTED);
         return;
     }
@@ -1029,6 +1083,7 @@ static void version_start_requested_check(void) {
         sizeof(github_root_ca)
     );
     if (version_tls_config == NULL) {
+        version_tls_cleanup_pending = true;
         version_set_failed(VERSION_CHECK_ERROR_TLS_CONFIG);
         return;
     }
@@ -1054,6 +1109,7 @@ static void version_start_requested_check(void) {
     if (result != ERR_OK) {
         altcp_tls_free_config(version_tls_config);
         version_tls_config = NULL;
+        version_tls_cleanup_pending = true;
         version_set_failed(VERSION_CHECK_ERROR_REQUEST_START);
     }
 }
@@ -1416,20 +1472,34 @@ static void custom_url_store_service(void) {
 
     mutex_enter_blocking(&wifi_mutex);
     const uint8_t operation = stored_custom_url_operation;
+    if (operation == CUSTOM_URL_OPERATION_NONE) {
+        mutex_exit(&wifi_mutex);
+        return;
+    }
     const uint8_t auto_start_source = stored_auto_start_source;
     if (operation == CUSTOM_URL_OPERATION_SAVE) {
         url_length = stored_custom_url_length;
         memcpy(url, stored_custom_url, url_length);
     }
-    stored_custom_url_operation = CUSTOM_URL_OPERATION_NONE;
     mutex_exit(&wifi_mutex);
 
+    custom_url_store_result_t result;
     if (url_length != 0u) {
-        (void)custom_url_store_save(url, url_length);
+        result = custom_url_store_save(url, url_length);
         memset(url, 0, sizeof(url));
-    } else if (operation == CUSTOM_URL_OPERATION_SETTINGS_SAVE) {
-        (void)custom_url_store_settings_save(auto_start_source);
+    } else {
+        result = custom_url_store_settings_save(auto_start_source);
     }
+    mutex_enter_blocking(&wifi_mutex);
+    const bool failed = result != CUSTOM_URL_STORE_OK &&
+        result != CUSTOM_URL_STORE_UNCHANGED;
+    if (operation == CUSTOM_URL_OPERATION_SAVE) {
+        stored_custom_url_failed = failed;
+    } else {
+        stored_settings_failed = failed;
+    }
+    stored_custom_url_operation = CUSTOM_URL_OPERATION_NONE;
+    mutex_exit(&wifi_mutex);
 }
 
 /**
@@ -1478,6 +1548,8 @@ static void wifi_radio_main(void) {
         }
     }
 
+    network_activity_attach(netif_default);
+
     while (true) {
         // Poll first so completed HTTP requests release their old TLS
         // configuration before a newly queued fetch can allocate another one.
@@ -1488,6 +1560,7 @@ static void wifi_radio_main(void) {
         wifi_start_requested_connection();
         version_start_requested_check();
         teletekst_start_requested_fetch();
+        network_activity_service();
         tight_loop_contents();
     }
 }
@@ -1687,6 +1760,13 @@ static uint8_t pico_version_check_start(
     (void)context;
     (void)frame;
     mutex_enter_blocking(&wifi_mutex);
+    // The result callback precedes deferred TLS cleanup. Terminal status alone
+    // does not mean a new request can safely reuse the shared configuration.
+    if (version_check_active) {
+        mutex_exit(&wifi_mutex);
+        return P2WP_ERROR_WIFI_BUSY;
+    }
+    version_check_active = true;
     version_check_state = P2WP_VERSION_CHECK_RUNNING;
     version_check_error = VERSION_CHECK_ERROR_NONE;
     memset(&latest_release_version, 0, sizeof(latest_release_version));
@@ -1810,7 +1890,7 @@ static uint8_t pico_wifi_connect(
     if (result->security == WIFI_SECURITY_UNSUPPORTED ||
         (result->security == WIFI_SECURITY_OPEN && password_length != 0u) ||
         (result->security == WIFI_SECURITY_PSK &&
-         (password_length < 8u || password_length > WIFI_MAX_PASSWORD))) {
+         (password_length < 8u || password_length > WIFI_PROFILE_MAX_PASSWORD))) {
         mutex_exit(&wifi_mutex);
         return P2WP_ERROR_INVALID_PAYLOAD;
     }
@@ -1973,6 +2053,21 @@ static uint8_t pico_teletekst_fetch_start(
         mutex_exit(&wifi_mutex);
         return P2WP_ERROR_WIFI_BUSY;
     }
+    if (source == P2WP_TELETEKST_SOURCE_INTERNATIONAL &&
+        frame->payload[4] == PETSCII_CATALOGUE) {
+        petscii_catalogue(frame->payload[2], teletekst_screen);
+        teletekst_next_subpage = 0u;
+        teletekst_previous_page = teletekst_next_page = 0u;
+        teletekst_error = TELETEKST_ERROR_NONE;
+        teletekst_http_length = 0u;
+        teletekst_http_result = 0u;
+        teletekst_lwip_error = 0;
+        teletekst_http_status = 0u;
+        teletekst_fetch_state = TELETEKST_FETCH_COMPLETE;
+        mutex_exit(&wifi_mutex);
+        response->payload_length = 0u;
+        return P2WP_FIRMWARE_COMMAND_OK;
+    }
     teletekst_requested_page = page;
     teletekst_requested_subpage = frame->payload[2];
     teletekst_requested_source = source;
@@ -1988,6 +2083,12 @@ static uint8_t pico_teletekst_fetch_start(
             teletekst_custom_url_length
         );
         teletekst_custom_url[teletekst_custom_url_length] = '\0';
+    }
+    if (source == P2WP_TELETEKST_SOURCE_INTERNATIONAL) {
+        petscii_channel_url(frame->payload[4], teletekst_custom_url,
+                           sizeof(teletekst_custom_url));
+        teletekst_custom_url_length = strlen(teletekst_custom_url);
+        teletekst_requested_source = P2WP_TELETEKST_SOURCE_CUSTOM;
     }
     teletekst_http_length = 0u;
     teletekst_http_overflow = false;
@@ -2031,7 +2132,7 @@ static uint8_t pico_teletekst_fetch_status(
     mutex_exit(&wifi_mutex);
     if (frame->version >= 3u) {
         uint8_t local_clock[7];
-        const bool clock_is_valid = clock_local_components(
+        const bool clock_is_valid = dutch_time_components(
             clock_now(),
             local_clock
         );
@@ -2081,6 +2182,16 @@ static uint8_t pico_teletekst_fetch_rows(
     return P2WP_FIRMWARE_COMMAND_OK;
 }
 
+/** Report queued writes and retain storage errors until an explicit retry. */
+static uint8_t custom_url_store_status(bool settings) {
+    mutex_enter_blocking(&wifi_mutex);
+    const bool busy = stored_custom_url_operation != CUSTOM_URL_OPERATION_NONE;
+    const bool failed = settings ? stored_settings_failed : stored_custom_url_failed;
+    mutex_exit(&wifi_mutex);
+    return busy ? P2WP_ERROR_WIFI_BUSY
+        : failed ? P2WP_ERROR_INTERNAL : P2WP_FIRMWARE_COMMAND_OK;
+}
+
 static uint8_t pico_teletekst_custom_url_load(
     void *context,
     const p2wp_frame_t *frame,
@@ -2088,6 +2199,10 @@ static uint8_t pico_teletekst_custom_url_load(
 ) {
     (void)context;
     (void)frame;
+    const uint8_t status = custom_url_store_status(false);
+    if (status != P2WP_FIRMWARE_COMMAND_OK) {
+        return status;
+    }
     char url[CUSTOM_ENDPOINT_URL_MAX + 1u];
     uint8_t url_length;
     const custom_url_store_result_t result = custom_url_store_load(
@@ -2131,6 +2246,7 @@ static uint8_t pico_teletekst_custom_url_save(
         return P2WP_ERROR_WIFI_BUSY;
     }
     stored_custom_url_length = url_length;
+    stored_custom_url_failed = false;
     memcpy(stored_custom_url, frame->payload + 1u, url_length);
     stored_custom_url_operation = CUSTOM_URL_OPERATION_SAVE;
     mutex_exit(&wifi_mutex);
@@ -2145,6 +2261,10 @@ static uint8_t pico_teletekst_settings_load(
 ) {
     (void)context;
     (void)frame;
+    const uint8_t status = custom_url_store_status(true);
+    if (status != P2WP_FIRMWARE_COMMAND_OK) {
+        return status;
+    }
     uint8_t auto_start_source = P2WP_TELETEKST_AUTOSTART_DISABLED;
     const custom_url_store_result_t result =
         custom_url_store_settings_load(&auto_start_source);
@@ -2170,6 +2290,7 @@ static uint8_t pico_teletekst_settings_save(
         return P2WP_ERROR_WIFI_BUSY;
     }
     stored_auto_start_source = frame->payload[0];
+    stored_settings_failed = false;
     stored_custom_url_operation = CUSTOM_URL_OPERATION_SETTINGS_SAVE;
     mutex_exit(&wifi_mutex);
     response->payload_length = 0u;
@@ -2206,7 +2327,10 @@ static const p2wp_firmware_operations_t pico_firmware_operations = {
 
 static void handle_request(p2wp_frame_t *frame) {
     p2wp_frame_t response;
-    p2wp_firmware_core_handle(&firmware_core, frame, &response);
+    if (!p2wp_firmware_core_handle(&firmware_core, frame, &response)) {
+        gpio_put(GPIO_ERROR, true);
+        return;
+    }
     const size_t length = p2wp_encode(
         &response,
         encoded_response,
@@ -2268,6 +2392,7 @@ static void mailbox_core_main(void) {
  */
 int main(void) {
     mailbox_init();
+    network_activity_init();
     mutex_init(&wifi_mutex);
     p2wp_firmware_core_init(
         &firmware_core,
@@ -2288,5 +2413,8 @@ int main(void) {
     // Start the local link before the blocking radio bring-up. This keeps
     // HELLO and status polling responsive even if CYW43 hardware is absent.
     multicore_launch_core1(mailbox_core_main);
+    // Service USB BOOTSEL requests on core 0, even during Wi-Fi startup.
+    // The cartridge runs independently of USB enumeration.
+    stdio_init_all();
     wifi_radio_main();
 }

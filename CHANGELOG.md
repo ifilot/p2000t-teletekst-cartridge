@@ -6,6 +6,58 @@ in this file. The format is based on [Keep a Changelog].
 Entries through version 0.2.0 were reconstructed from the tagged Git history
 and release diffs.
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-29
+
+Update **both cartridges** to use all features. The NOS decoding fix is in
+the slot-2 firmware. The first update from firmware without USB support
+requires the physical BOOTSEL button.
+
+### Added
+
+- Choose **3 - Internationale zenders** for 35 PetsciiProxy channels across
+  four lists. P2WP/8 supports raw teletext, navigation links and Latin-1
+  character fallbacks. Each channel keeps its own clock.
+- Show a spinner during Wi-Fi connections and a status code with a Dutch
+  explanation after three failed manual attempts.
+- Add receive and transmit LEDs to the slot-2 board, update the manufacturing
+  files and show the assembled and exploded cartridge in the README.
+- Build all three release images with `make dist`. Use `make check-slot1` and
+  `make flash-slot1` to check and program MultiROM bank 01 with a backup and
+  readback verification. Use `make bootsel-slot2` to enter BOOTSEL over USB.
+- Add offline emulator coverage for international channels, Wi-Fi failures,
+  startup, keyboard input and ROM integrity.
+
+### Changed
+
+- Rebuild the Dutch interface with 40×24 menus, two help pages and a
+  consistent key strip. The viewer runs directly from the 16 KiB ROM and
+  shares screen text without a decompressor.
+- Show the logo before verifying the ROM checksum. Fast boot skips the
+  monitor beep and memory tests and buffers keys during verification.
+- Move Archive to key `2` and international channels to `3`. Remove the P2000T
+  server from the menu and ignore its saved startup setting. Keep existing
+  Archive settings and custom URLs.
+
+### Fixed
+
+- Decode named Latin-1 characters such as `&iacute;` in NOS headlines as
+  single display cells to prevent false invalid-page errors (`07`).
+- Reserve separate stacks for the Pico network and mailbox cores to prevent
+  memory corruption during TLS certificate verification.
+- Release timed-out HTTP connections, ignore late callbacks, and prevent
+  overlapping firmware version lookups during TLS cleanup.
+- Validate NTP replies and correct the end of Dutch summer time in non-leap
+  years, including October 2026.
+- Enforce negotiated P2WP payload limits and cache errors for oversized
+  responses so retries do not repeat commands.
+- Report failed saves of custom URLs and automatic startup settings. Reject
+  advertised subpages above 99 before automatic navigation.
+- Preserve repeated characters when the emulator types a custom URL.
+- Check the ROM layout, stack reserve, embedded versions and release tag
+  before publishing.
+
 ## [0.5.0] - 2026-08-30
 
 ### Added

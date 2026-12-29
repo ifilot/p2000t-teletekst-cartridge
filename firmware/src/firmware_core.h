@@ -1,3 +1,7 @@
+/**
+ * @file firmware_core.h
+ * @brief Portable command dispatch, negotiation, and retry state.
+ */
 #ifndef P2WP_FIRMWARE_CORE_H
 #define P2WP_FIRMWARE_CORE_H
 
@@ -21,6 +25,8 @@ typedef uint8_t (*p2wp_firmware_command_fn)(
  * The core validates command-independent framing and each command's public
  * payload shape before invoking these functions. Implementations perform only
  * the platform state transition or snapshot and populate a successful response.
+ * Callbacks run synchronously in the caller's context. Command callbacks return
+ * zero on success or a P2WP error and keep payloads within P2WP_MAX_PAYLOAD.
  */
 typedef struct {
     uint8_t (*capabilities)(void *context);
@@ -53,6 +59,7 @@ typedef struct {
     uint8_t protocol_minimum;
     uint8_t protocol_maximum;
     uint8_t session_version;
+    uint16_t payload_limit;
     bool session_valid;
     bool cached_request_valid;
     uint8_t cached_request_type;
@@ -61,7 +68,18 @@ typedef struct {
     p2wp_frame_t cached_response;
 } p2wp_firmware_core_t;
 
-/** Initialize a command processor for one firmware instance. */
+/**
+ * @brief Initialize negotiation and retry state for one firmware instance.
+ *
+ * Calls on an instance must be serialized; the core provides no locking.
+ *
+ * @param[out] core Non-null processor to initialize.
+ * @param[in] operations Borrowed callback table, or NULL for built-in commands.
+ * Missing callbacks are permitted. The table must outlive use of the core.
+ * @param[in] platform_context Borrowed callback context, which may be NULL and
+ * must remain valid for callbacks that use it.
+ * @param[in] hardware_model Hardware identifier returned by DEVICE_INFO.
+ */
 void p2wp_firmware_core_init(
     p2wp_firmware_core_t *core,
     const p2wp_firmware_operations_t *operations,
@@ -69,10 +87,23 @@ void p2wp_firmware_core_init(
     uint8_t hardware_model
 );
 
-/** Reset negotiation and retry state while retaining platform configuration. */
+/**
+ * @brief Reset negotiation and retry state, retaining platform configuration.
+ *
+ * @param[in,out] core Non-null initialized processor; calls must be serialized.
+ */
 void p2wp_firmware_core_reset(p2wp_firmware_core_t *core);
 
-/** Override the supported range, primarily for compatibility simulation. */
+/**
+ * @brief Override protocol support and reset negotiation and retry state.
+ *
+ * Used primarily for compatibility simulation. An inverted range cannot
+ * negotiate a session.
+ *
+ * @param[in,out] core Non-null initialized processor; calls must be serialized.
+ * @param[in] minimum Lowest supported protocol revision.
+ * @param[in] maximum Highest supported protocol revision.
+ */
 void p2wp_firmware_core_set_protocol_range(
     p2wp_firmware_core_t *core,
     uint8_t minimum,
@@ -80,12 +111,20 @@ void p2wp_firmware_core_set_protocol_range(
 );
 
 /**
- * Process one decoded request using the production dispatcher.
+ * @brief Process one decoded request using the production dispatcher.
  *
- * A response is always produced. Password bytes in recognized sensitive
- * requests are erased before this function returns.
+ * Oversized requests are silently discarded before dispatch or retry lookup.
+ * Password bytes in recognized sensitive requests are erased on every path.
+ * Calls on the same core must be serialized. The caller must supply a bounded,
+ * decoded frame; framing and CRC validation belong to the streaming parser.
+ *
+ * @param[in,out] core Non-null initialized processor and retry cache.
+ * @param[in,out] request Non-null frame with payload_length <= P2WP_MAX_PAYLOAD;
+ * recognized password bytes are erased even on rejected requests.
+ * @param[out] response Non-null response storage, distinct from request.
+ * @return true when response must be transmitted; false for a discarded frame.
  */
-void p2wp_firmware_core_handle(
+bool p2wp_firmware_core_handle(
     p2wp_firmware_core_t *core,
     p2wp_frame_t *request,
     p2wp_frame_t *response

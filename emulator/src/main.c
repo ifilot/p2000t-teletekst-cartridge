@@ -20,6 +20,7 @@ static const uint32_t palette[8] = {0xff000000, 0xffff0000, 0xff00ff00,
                                     0xff00ffff, 0xffffffff};
 static int running = 1, headless = 0, auto_keys = 0, auto_source = 1;
 static int auto_source_cycles;
+static int auto_channel, auto_channel_page;
 static const char *auto_custom_server;
 static const char *auto_action;
 static int auto_wait_opening;
@@ -28,8 +29,9 @@ static int protocol_version = 0;
 static int status_length = 0;
 static int wifi_profile = 0;
 static int wifi_security = 0;
+static int wifi_connect_frames, wifi_result = 2;
 static int wifi_password_visible = 0;
-static const char *dump_path, *dump_frame_path, *dump_fetches_path,
+static const char *dump_path, *dump_frame_path, *dump_fetches_path, *dump_ram_path,
     *dump_pages_path, *dump_sources_path;
 static const char *flash_path;
 static int fail_page, fail_error;
@@ -276,15 +278,19 @@ static int next_action_key(size_t *position) {
   return named_keycode(auto_action + start, *position - start);
 }
 static void automatic_keyboard(int frame) {
-  static int stage, pressed = -1, release_frame, legacy_warning_seen,
-                    next_action_frame, source_cycles_done,
-                    source_action_frame = 150, previous_action_code = -1;
+  static int stage, pressed = -1, release_frame, next_action_frame,
+                    source_cycles_done, source_action_frame = 150,
+                    previous_action_code = -1;
   static int wifi_visibility_answered;
   static size_t custom_position, action_position, wifi_password_position;
   static const char wifi_password[] = "password";
   if (pressed >= 0 && frame >= release_frame) {
     set_matrix_key(pressed, 0);
     pressed = -1;
+    // Let the monitor scan a release between repeated keys in passwords,
+    // URLs (e.g. the slashes in http://) and channel list navigation.
+    if ((stage == 2 && wifi_security == 1) || stage == 4)
+      return;
   }
   int code = -1;
   if (stage == 0 && auto_wait_opening && screen_has("Emulated WiFi"))
@@ -292,43 +298,45 @@ static void automatic_keyboard(int frame) {
   else if (stage == 0 && !auto_wait_opening && frame >= 5) {
     code = 17;
     stage++;
-  } else if (stage == 1 && !legacy_warning_seen && frame >= 30 &&
-             screen_has("COMPATIBILITEITSMODUS")) {
-    code = 17;
-    legacy_warning_seen = 1;
   } else if (stage == 1 && screen_has("Emulated WiFi")) {
     code = 46;
     stage++;
   } else if (stage == 2 && pressed < 0 && !wifi_visibility_answered &&
-             screen_has("WACHTWOORD TONEN")) {
+             screen_has("Sterretjes tonen")) {
     code = wifi_password_visible ? 14 : 25;
     wifi_visibility_answered = 1;
-  } else if (stage == 2 && pressed < 0 && screen_has("WACHTWOORD>")) {
+  } else if (stage == 2 && pressed < 0 &&
+             (screen_has("Verborgen") || screen_has("Zichtbaar"))) {
     if (wifi_password[wifi_password_position])
       code = ascii_keycode(wifi_password[wifi_password_position++]);
     else
       code = 52;
-  } else if (stage == 2 && screen_has("WIFI-PROFIEL BEWAREN") &&
-             screen_has("Teletekst Cartridge")) {
+  } else if (stage == 2 && screen_has("wifi-profiel bewaren?")) {
     code = 25;
     stage++;
-  } else if (stage == 3 && frame >= source_action_frame &&
-             (screen_has("KIES BRON") ||
-              screen_has("KIES UW TELETEKSTBRON"))) {
+  } else if (stage == 3 && !auto_wait_opening && frame >= source_action_frame &&
+             screen_has("Kies een bron")) {
     if (source_cycles_done < auto_source_cycles) {
       code = 34;
       source_cycles_done++;
       source_action_frame = frame + 12;
     } else {
-      code = auto_source == 3   ? 4
-             : auto_source == 2 ? 63
-             : auto_source == 1 ? 46
-                                : 45;
-      stage = auto_source == 0 ? 4 : 5;
+      code = ascii_keycode((char)('0' + auto_source));
+      stage = (auto_source == 0 || auto_source == 3) ? 4 : 5;
+    }
+  } else if (stage == 4 && pressed < 0 && auto_source == 3 &&
+             screen_has("Kies een zender")) {
+    if (auto_channel_page < auto_channel / 9) {
+      code = ascii_keycode('n');
+      ++auto_channel_page;
+    } else {
+      code = ascii_keycode('1' + auto_channel % 9);
+      stage = 5;
+      next_action_frame = frame + 60;
     }
   } else if (stage == 4 && pressed < 0 && auto_source == 0 &&
-             screen_has("SERVERADRES")) {
-    if (auto_custom_server && custom_position == 0 && RAM && RAM[0x18c0])
+             screen_has("Basisadres")) {
+    if (auto_custom_server && custom_position == 0 && VRAM[8 * 80 + 4] != 0x7f)
       code = 44;
     else if (auto_custom_server && auto_custom_server[custom_position])
       code = ascii_keycode(auto_custom_server[custom_position++]);
@@ -337,26 +345,23 @@ static void automatic_keyboard(int frame) {
       stage = 5;
     }
   } else if (stage == 5 && auto_action &&
-             (screen_has("NOS Telet") || screen_has("TYP PAGINA") ||
-              screen_has("TYP EEN NIEUW") ||
-              screen_has("FOUTCODE:") ||
-              (screen_has("S:") && !screen_has("AUTOSTART")) ||
-              screen_has("KIES UW TELETEKSTBRON") ||
-              screen_has("DRUK EEN TOETS OM TERUG") ||
-              screen_has("2: INFO") ||
+             (auto_source == 3 || screen_has("NOS Telet") ||
+              screen_has("Typ een nieuw") || screen_has("S:") ||
+              screen_has("Kies een bron") || screen_has("Kies een zender") ||
+              screen_has("HULP 1/2") || screen_has("INFO 2/2") ||
+              screen_has("Basisadres") ||
               previous_action_code == ascii_keycode('w')) &&
-             frame >=
-                 next_action_frame) { /* assembly page-valid byte or C viewer */
+             frame >= next_action_frame) {
     size_t saved_position = action_position;
     code = next_action_key(&action_position);
     if (code == 0x58 && previous_action_code == ascii_keycode('w') &&
-        !screen_has("KIES NETWERK")) {
+        !screen_has("Kies een netwerk")) {
       action_position = saved_position;
       code = -2;
       next_action_frame = frame + 1;
     } else if (code >= 0) {
       previous_action_code = code;
-      next_action_frame = frame + 12;
+      next_action_frame = frame + (auto_source == 3 ? 60 : 12);
     } else {
       stage = 6;
     }
@@ -397,6 +402,16 @@ static int dump_frame(void) {
   int ok = fwrite(pixels, 1, sizeof(pixels), f) == sizeof(pixels);
   fclose(f);
   return ok;
+}
+static int dump_ram(void) {
+  if (!dump_ram_path)
+    return 1;
+  FILE *f = fopen(dump_ram_path, "wb");
+  if (!f)
+    return 0;
+  size_t size = (size_t)RAMSizeKb * 1024;
+  int ok = fwrite(RAM, 1, size, f) == size;
+  return fclose(f) == 0 && ok;
 }
 static int dump_fetches(const struct page_backend *backend) {
   if (!dump_fetches_path)
@@ -486,6 +501,8 @@ int main(int argc, char **argv) {
       auto_keys = 1;
     else if (!strcmp(argv[i], "--auto-source") && ++i < argc)
       auto_source = atoi(argv[i]);
+    else if (!strcmp(argv[i], "--auto-channel") && ++i < argc)
+      auto_channel = atoi(argv[i]);
     else if (!strcmp(argv[i], "--auto-source-cycles") && ++i < argc)
       auto_source_cycles = atoi(argv[i]);
     else if (!strcmp(argv[i], "--custom-server") && ++i < argc)
@@ -506,6 +523,10 @@ int main(int argc, char **argv) {
       wifi_profile = 1;
     else if (!strcmp(argv[i], "--wifi-security") && ++i < argc)
       wifi_security = atoi(argv[i]);
+    else if (!strcmp(argv[i], "--wifi-connect-frames") && ++i < argc)
+      wifi_connect_frames = atoi(argv[i]);
+    else if (!strcmp(argv[i], "--wifi-result") && ++i < argc)
+      wifi_result = atoi(argv[i]);
     else if (!strcmp(argv[i], "--wifi-password-visible"))
       wifi_password_visible = 1;
     else if (!strcmp(argv[i], "--auto-pause-frame") && ++i < argc)
@@ -514,6 +535,8 @@ int main(int argc, char **argv) {
       auto_resume_frame = atoi(argv[i]);
     else if (!strcmp(argv[i], "--dump-screen") && ++i < argc)
       dump_path = argv[i];
+    else if (!strcmp(argv[i], "--dump-ram") && ++i < argc)
+      dump_ram_path = argv[i];
     else if (!strcmp(argv[i], "--dump-frame") && ++i < argc)
       dump_frame_path = argv[i];
     else if (!strcmp(argv[i], "--dump-fetches") && ++i < argc)
@@ -532,10 +555,12 @@ int main(int argc, char **argv) {
     }
   }
   if (!monitor || !cart || auto_source < 0 || auto_source > 3 ||
+      auto_channel < 0 || auto_channel > 34 ||
       auto_source_cycles < 0 ||
       (auto_source == 0 && auto_keys && !auto_custom_server && !flash_path) ||
       protocol_version < 0 || protocol_version > 255 || wifi_security < 0 ||
-      wifi_security > 1 ||
+      wifi_security > 2 || wifi_connect_frames < 0 || wifi_result < 0 ||
+      wifi_result > 5 ||
       (status_length != 0 && status_length != 5 && status_length != 9 &&
        status_length != 13 && status_length != 17 && status_length != 21) ||
       fail_page < 0 || fail_page > 899 || fail_error < 0 || fail_error > 255 ||
@@ -543,9 +568,10 @@ int main(int argc, char **argv) {
       ((fail_page == 0) != (fail_error == 0))) {
     fprintf(stderr,
             "Usage: p2000t-emulator --monitor ROM --cartridge ROM "
-            "[--live|--fixture JSON] [--auto-source 0|1|2|3 --custom-server "
+            "[--live|--fixture JSON] [--auto-source 0|1|2|3 --auto-channel 0..34 --custom-server "
             "URL] [--flash FILE] [--p2wp-version N] [--p2wp-status-length "
-            "5|9|13|17|21] [--wifi-profile] [--wifi-security 0|1] "
+            "5|9|13|17|21] [--wifi-profile] [--wifi-security 0|1|2] "
+            "[--wifi-connect-frames N] [--wifi-result 0..5] "
             "[--wifi-password-visible] [--clock-invalid] "
             "[--stall-fetch|--stall-fetch-after N] "
             "[--no-firmware-fetch-timeout] "
@@ -574,6 +600,8 @@ int main(int argc, char **argv) {
   EightyColumnsCard = 0;
   Z80_IPeriod = 2500000 / 50;
   UPeriod = 1;
+  // Exercise the smallest supported machine, including monitor workspace.
+  RAMSizeKb = 16;
   if (!InitP2000(m, c))
     return 1;
   struct page_backend backend = {.fixture = fixture,
@@ -594,14 +622,18 @@ int main(int argc, char **argv) {
   p2wp_device_set_clock_valid(clock_valid);
   p2wp_device_set_profile_present(wifi_profile);
   p2wp_device_set_wifi_security((uint8_t)wifi_security);
-  OutputReg |= 0x40;
-  // Cartridge entry bypasses monitor startup: seed its status-display pointer.
-  RAM[0x14] = 0x0e;
-  RAM[0x15] = 0x50;
-  Z80_Regs regs;
-  Z80_GetRegs(&regs);
-  regs.PC.D = 0x1010;
-  Z80_SetRegs(&regs);
+  p2wp_device_set_wifi_connection((unsigned)wifi_connect_frames, (uint8_t)wifi_result);
+  // Fast-entry cartridges must boot from reset and enable the clock themselves.
+  // Keep the historical direct launch for regular cartridges.
+  if (c[0] != 0x58) {
+    OutputReg |= 0x40;
+    RAM[0x14] = 0x0e;
+    RAM[0x15] = 0x50;
+    Z80_Regs regs;
+    Z80_GetRegs(&regs);
+    regs.PC.D = 0x1010;
+    Z80_SetRegs(&regs);
+  }
   for (int frame = 0; running && (!frames || frame < frames); frame++) {
     if (auto_keys)
       automatic_keyboard(frame);
@@ -614,7 +646,7 @@ int main(int argc, char **argv) {
   if (auto_keys)
     fprintf(stderr, "auto: final PC=0x%04x queue=%zu\n", Z80_GetPC(),
             queued_tail - queued_head);
-  int ok = dump_screen() && dump_frame() && dump_fetches(&backend) &&
+  int ok = dump_screen() && dump_frame() && dump_ram() && dump_fetches(&backend) &&
            dump_pages(&backend) && dump_sources(&backend);
   TrashP2000();
   SDL_Quit();

@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 HEADER_SIZE = 5
-MARKER = 0x5E
+MARKERS = (0x58, 0x5E)
 ROM_SIZE = 16 * 1024
 
 
@@ -43,8 +43,8 @@ def sign(path: Path, length: int | None) -> tuple[int, int]:
     image = path.read_bytes()
     if len(image) != ROM_SIZE:
         raise ValueError(f"expected a {ROM_SIZE}-byte cartridge, got {len(image)} bytes")
-    if image[0] != MARKER:
-        raise ValueError(f"not a P2000T cartridge (expected marker 0x{MARKER:02x})")
+    if image[0] not in MARKERS:
+        raise ValueError("not a P2000T cartridge (expected marker 0x58 or 0x5e)")
     payload_length = len(image) - HEADER_SIZE if length is None else length
     if not 0 < payload_length <= len(image) - HEADER_SIZE:
         raise ValueError("checksum length must be between 1 and 16379 bytes")
@@ -97,8 +97,17 @@ def verify(path: Path) -> tuple[int, int]:
     @return Tuple containing the stored payload length and checksum value.
     @raise ValueError If the image or checksum is invalid.
     """
-    image = path.read_bytes()
-    if len(image) != ROM_SIZE or image[0] != MARKER:
+    return verify_bytes(path.read_bytes())
+
+
+def verify_bytes(image: bytes) -> tuple[int, int]:
+    """@brief Verify the exact bytes that will be sent to a programmer.
+
+    @param[in] image Cartridge contents including the monitor header.
+    @return Stored payload length and checksum.
+    @raise ValueError If the image or checksum is invalid.
+    """
+    if len(image) != ROM_SIZE or image[0] not in MARKERS:
         raise ValueError("not a valid 16 KiB P2000T cartridge")
     length = int.from_bytes(image[1:3], "little")
     stored = int.from_bytes(image[3:5], "little")

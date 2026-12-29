@@ -1,3 +1,7 @@
+/**
+ * @file teletekst.h
+ * @brief Bounded Teletekst decoders and navigation outputs.
+ */
 #ifndef P2WP_TELETEKST_H
 #define P2WP_TELETEKST_H
 
@@ -27,11 +31,24 @@ typedef struct {
     uint16_t next_page;
 } teletekst_metadata_t;
 
+// All decoder entry points share static scratch buffers: serialize calls across
+// these APIs, even with distinct output buffers. Screens may be partially
+// written on failure; navigation outputs are published only on success.
+
 /**
- * @brief Decode a compatible JSON response and its navigation metadata.
+ * @brief Decode NOS JSON or PetsciiProxy raw Teletext and navigation metadata.
  *
  * `prevPage` and `nextPage` are optional. Missing or empty values become zero.
- * The legacy `nextSubPage` field remains required for API compatibility.
+ * The legacy `nextSubPage` field remains required for JSON API compatibility.
+ * PetsciiProxy uses optional pn= navigation lines and exactly 1000 raw bytes
+ * between <pre> and </pre>; its final Fastext row is omitted.
+ *
+ * @param[in] json Bounded JSON or PetsciiProxy bytes; no NUL is required.
+ * @param[in] json_length Number of response bytes in @p json.
+ * @param[in] requested_page Page number, 100 through 899.
+ * @param[out] screen Non-null destination for TELETEKST_SCREEN_SIZE bytes.
+ * @param[out] metadata Non-null navigation destination, written on success.
+ * @return true when a valid screen and navigation metadata were produced.
  */
 bool teletekst_decode_json(
     const char *json,
@@ -44,15 +61,17 @@ bool teletekst_decode_json(
 /**
  * @brief Convert a Teletekst JSON response into SAA5050 display bytes.
  *
- * A valid 960-byte base64 `binaryDisplay` field is preferred. Otherwise the
- * NOS HTML-like `content` field is parsed and compiled. Source row 25 contains
+ * A valid 960-byte base64 `binaryDisplay` field is preferred; a malformed one
+ * is rejected. If it is absent, the NOS HTML-like `content` field is parsed
+ * and compiled. Source row 25 contains
  * Fastext prompts and is intentionally omitted from the 24-row display.
  *
- * @param json JSON response bytes; no terminating NUL is required.
- * @param json_length Number of response bytes in @p json.
- * @param requested_page Page number used to validate subpage metadata.
+ * @param[in] json JSON response bytes; no terminating NUL is required.
+ * @param[in] json_length Number of response bytes in @p json.
+ * @param[in] requested_page Page number, 100 through 899.
  * @param[out] screen Destination for exactly TELETEKST_SCREEN_SIZE bytes.
- * @param[out] next_subpage Next subpage number, or zero when none is advertised.
+ * @param[out] next_subpage Non-null destination, written only on success;
+ * receives zero when no next subpage is advertised.
  * @return true when the response is valid and a screen was produced.
  */
 bool teletekst_decode_nos_json(
@@ -69,12 +88,13 @@ bool teletekst_decode_nos_json(
  * This is the diagnostic form used by host replay tools. It executes the same
  * decoding path as teletekst_decode_nos_json().
  *
- * @param json JSON response bytes; no terminating NUL is required.
- * @param json_length Number of response bytes in @p json.
- * @param requested_page Page number used to validate subpage metadata.
+ * @param[in] json JSON response bytes; no terminating NUL is required.
+ * @param[in] json_length Number of response bytes in @p json.
+ * @param[in] requested_page Page number, 100 through 899.
  * @param[out] screen Destination for exactly TELETEKST_SCREEN_SIZE bytes.
- * @param[out] next_subpage Next subpage number when decoding succeeds.
- * @param[out] failed_row One-based unrepresentable row, or zero for other results.
+ * @param[out] next_subpage Non-null destination, written only on success.
+ * @param[out] failed_row Optional destination (may be NULL) for the one-based
+ * unrepresentable row, or zero for all other results.
  * @return Detailed decoder result.
  */
 teletekst_decode_result_t teletekst_decode_nos_json_diagnostic(

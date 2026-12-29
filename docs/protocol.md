@@ -1,11 +1,11 @@
-# P2000T to Pico W Protocol (P2WP/2–7)
+# P2000T to Pico W Protocol (P2WP/2–8)
 
 P2WP is a reliable, version-negotiated request/response protocol carried by the three
 I/O ports on the P2000T Pico W interface. Multi-byte fields are little-endian.
 
 ## Status and conformance
 
-This document is the normative specification for protocol versions 2 through 7. The key
+This document is the normative specification for protocol versions 2 through 8. The key
 words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and
 **MAY** describe conformance requirements.
 
@@ -113,7 +113,7 @@ The unescaped body is:
 
 | Offset | Size | Field |
 | ---: | ---: | --- |
-| 0 | 1 | Negotiated protocol version (`0x02` through `0x07`) |
+| 0 | 1 | Negotiated protocol version (`0x02` through `0x08`) |
 | 1 | 1 | Flags |
 | 2 | 1 | Message type |
 | 3 | 1 | Sequence number |
@@ -266,8 +266,17 @@ The capability byte is defined as follows:
 
 The selected version MUST fall within the host's advertised range. The
 negotiated maximum payload is the smaller of the host and peripheral limits and
-MUST be non-zero. Reserved capability bits MUST be sent as zero and ignored on
-receipt.
+must accommodate the eight-byte successful `HELLO` response. Pico firmware
+rejects a host limit below eight with `INVALID_PAYLOAD`, without establishing a
+new session. It omits `INTERNET` when the negotiated limit is below the
+240-byte Teletekst application minimum. Reserved capability bits MUST be sent
+as zero and ignored on receipt.
+
+After negotiation, requests exceeding the common limit are silently discarded
+before dispatch or retry-cache lookup. A successful platform command whose
+response exceeds that limit produces a cached `INTERNAL` error instead, so
+identical retries do not repeat its side effects. A new `HELLO` uses bootstrap
+bounds independently of the previous session limit.
 
 `HELLO` request and response frame headers use bootstrap version `2`. After a
 successful response, both endpoints MUST use the selected version in every
@@ -275,7 +284,7 @@ subsequent frame header. A peripheral selects the newest revision in the
 intersection of its supported range and the host's advertised range. If that
 intersection is empty, it returns `UNSUPPORTED_VERSION` in a bootstrap-version
 error response. Later peripherals MUST retain version 2 operation, and a
-version 7 peripheral MUST retain earlier operation. This allows both a new
+version 8 peripheral MUST retain earlier operation. This allows both a new
 cartridge with old Pico firmware and an old cartridge with new Pico firmware
 to remain usable.
 
@@ -298,7 +307,9 @@ running firmware was compiled; zero and unrecognized values are reserved.
 
 `VERSION_CHECK_START` starts an asynchronous HTTPS lookup of the repository's
 latest GitHub release. It requires a working Internet connection and returns an
-empty acknowledgement once queued. `VERSION_CHECK_STATUS` has a five-byte
+empty acknowledgement once queued. Another start returns `WIFI_BUSY` until
+the previous request and its deferred TLS cleanup have finished, even if its
+status has already become complete or failed. `VERSION_CHECK_STATUS` has a five-byte
 response:
 
 | Offset | Field |
@@ -415,6 +426,31 @@ Teletekst retrieval is asynchronous. Source `0` uses the public JSON endpoint
 at `teletekst-data.nos.nl` over verified HTTPS; source `1` uses the compatible
 P2000T Teletekst endpoint at `teletekst.philips-p2000t.nl` over verified HTTPS.
 Source `2`, introduced in P2WP/4, uses a custom base URL supplied by the host.
+P2WP/8 adds dedicated source `4` for PetsciiProxy at
+`http://petsciiproxy.nl:8080`. Its fetch-start payload has five bytes: the same
+page, subpage, and source fields as built-in sources, followed by a channel
+index (0–34). Requests use `/CHANNEL/PAGE-SUBPAGE`, including `-0` for the
+default subpage. The preset order is defined by `petscii_channels` in the
+reference firmware. Index `0xff` requests a locally generated channel catalogue;
+subpage 0–3 selects the catalogue screen. No HTTP request is made for catalogues.
+Other indices and catalogue subpages MUST be rejected as invalid payloads.
+Fetch-status and row payloads remain unchanged from P2WP/7.
+
+The reference cartridge exposes this source through **3 - Internationale zenders**
+only after negotiating P2WP/8. Selection is retained for the cartridge session
+and does not overwrite the saved custom-server URL or autostart setting.
+Custom source `2` also recognises public PetsciiProxy URLs with channel paths.
+
+PetsciiProxy responses contain optional newline-delimited `pn=p_PAGE-SUBPAGE`,
+`pn=n_PAGE-SUBPAGE`, and `pn=nsPAGE-SUBPAGE` navigation fields, followed by
+`<pre>`, exactly 1000 raw Teletext bytes, and `</pre>`. Previous/next page links
+must be in 100–899; a next subpage must belong to the requested page and be in
+0–99. Empty link values mean no advertised link. The final row is omitted from
+the 24-row P2000T screen. Graphics-mode bytes with bit 7 set are reduced to seven-bit mosaics; extended Latin-1 alpha
+characters use the existing Viewdata transliteration. Other metadata, such as
+Fastext and link coordinates, is ignored. Fetch errors retain their P2WP/7
+meanings.
+
 Source `3`, introduced in P2WP/7, uses `teletekstarchief.nl` over verified
 HTTPS. Its trust store includes both ISRG Root X1 and X2 because the service can
 present either its RSA or ECDSA Let's Encrypt chain.
@@ -424,7 +460,7 @@ fetch. On expiry it aborts and releases the active connection before reporting
 `TIMEOUT`, so a later fetch is not blocked behind stale network work. Hosts use
 a longer fallback deadline for an unresponsive peripheral.
 
-For a built-in source, a `TELETEKST_FETCH_START` request contains four bytes:
+For NOS, P2000T, or Archive, a `TELETEKST_FETCH_START` request contains four bytes:
 
 | Offset | Field |
 | ---: | --- |
@@ -457,6 +493,14 @@ bytes. `TELETEKST_CUSTOM_URL_SAVE` uses the same length-plus-bytes shape in its
 request, requires a length of `1` through `96`, and returns an empty response.
 Both commands use the same URL validation rules as a custom fetch.
 
+On the Pico, a save acknowledgement confirms that the operation was queued.
+While either a URL or auto-start save is queued or writing flash, both load
+commands return `WIFI_BUSY`. Once finished, the corresponding load command
+returns the committed value, or `INTERNAL` if the write failed. That error is
+retained until another save of the same kind is queued; saving again explicitly
+retries the operation. Hosts should poll the load command with a finite timeout
+and compare the returned value before presenting a save as successful.
+
 The reference Pico implementation uses the penultimate flash sector; the final
 sector remains reserved for the encrypted Wi-Fi profile. Before erasing or
 programming, it validates and compares the existing URL record. An identical
@@ -469,17 +513,21 @@ empty result rather than copied into host memory.
 P2WP/6 adds two commands for settings which must survive a power cycle.
 `TELETEKST_SETTINGS_LOAD` has an empty request and returns one byte.
 `TELETEKST_SETTINGS_SAVE` takes that same one-byte value and returns an empty
-response. The auto-start source values are the cartridge menu identifiers:
+response. These values are stable across menu changes.
 
 | Value | Source selected after 60 seconds of opening-screen inactivity |
 | ---: | --- |
 | `0x00` | Custom server URL retained through P2WP/5 |
 | `0x01` | NOS Teletekst |
-| `0x02` | P2000T Teletekst |
+| `0x02` | Legacy P2000T Teletekst setting, treated as disabled by current PORT1 |
 | `0x03` | TeletekstArchief.nl (`https://teletekstarchief.nl`), usable after negotiating P2WP/7 |
 | `0xff` | Auto-start disabled |
 
-All other values are invalid. These menu identifiers are deliberately separate
+PORT1 uses key `1` for NOS, `2` for Archive, `3` for the channel picker and
+`0` for custom URLs. Archive retains setting `0x03`. PORT1 ignores the retired
+setting `0x02` and never writes it. Custom URLs still use fetch source `2`.
+
+All other values are invalid. These settings are deliberately separate
 from the `TELETEKST_FETCH_START` source field. In a P2WP/7 session the archive
 entry uses dedicated source `3` and therefore requires P2WP/7. The reference
 Pico stores the setting in the versioned custom-URL record in the penultimate
@@ -550,7 +598,7 @@ The stable error field at offset 1 is:
 | `0x04` | `NETWORK` | Unspecified network failure (and the compatibility value in P2WP/2–6) |
 | `0x05` | `HTTP_STATUS` | The server returned an unusable status or response |
 | `0x06` | `TOO_LARGE` | The response exceeded the receive buffer |
-| `0x07` | `INVALID_DATA` | The response body was not valid compatible JSON |
+| `0x07` | `INVALID_DATA` | The page could not be decoded in the selected source's format |
 | `0x08` | `PAGE_NOT_FOUND` | The server returned HTTP 404 |
 | `0x09` | `DNS` | Hostname resolution failed |
 | `0x0a` | `CONNECT` | TCP or TLS connection establishment failed |
@@ -560,7 +608,7 @@ The stable error field at offset 1 is:
 | `0x0e` | `CONTENT_LENGTH` | The received body length did not match the response framing |
 | `0x0f` | `LOCAL_ABORT` | The local HTTP client aborted the request |
 
-Codes `0x09` through `0x0f` are emitted only in P2WP/7 sessions. A peripheral
+Codes `0x09` through `0x0f` are available from P2WP/7 onwards. A peripheral
 MUST map them to `NETWORK` in P2WP/2–6 sessions. Raw diagnostic fields expose
 implementation values for troubleshooting and are not stable classifications;
 hosts MUST base behavior on the stable error field.

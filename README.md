@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/github/license/ifilot/p2000t-teletekst-cartridge)](LICENSE)
 
 <p align="center">
-  <img src="docs/images/p2000t-teletekst.jpg" alt="Philips P2000T displaying NOS Teletekst through the cartridge" width="700">
+  <img src="docs/images/p2000t-teletekst.webp" alt="P2000T Teletekst cartridge beside a CRT monitor displaying NOS Teletekst page 100" width="100%">
 </p>
 
 ## Introduction
@@ -13,7 +13,7 @@
 The P2000T Teletekst Cartridge brings internet-connected teletext to the Philips
 P2000T. A slot-1 ROM provides the native SAA5050 user interface, while a
 Raspberry Pi Pico W or Pico 2 W interface in slot 2 manages Wi-Fi and fetches
-pages from the NOS service, the P2000T community service,
+pages from NOS, international channels via PetsciiProxy,
 [TeletekstArchief.nl](https://teletekstarchief.nl), or a user-supplied HTTP(S)
 server. Together, they provide wireless network setup, optional
 encrypted credential storage, and direct three-digit page selection on the
@@ -22,16 +22,17 @@ original computer.
 This repository contains the public hardware and client side of the P2000T
 Teletekst project:
 
-- `src/` is the 16 KiB slot-1 cartridge client.
-- `firmware/` is the Raspberry Pi Pico W firmware for the slot-2 interface.
-- [`docs/protocol.md`](docs/protocol.md) defines the P2WP/2–7 link protocol
+- [`src/`](src/) contains the 16 KiB slot-1 cartridge client.
+- [`firmware/`](firmware/) contains the slot-2 firmware for Pico W and Pico 2 W.
+- [`emulator/`](emulator/) runs the slot-1 ROM with live or offline pages.
+- [`docs/protocol.md`](docs/protocol.md) defines the P2WP/2–8 link protocol
   between them.
 - [`docs/custom-server.md`](docs/custom-server.md) gives the small HTTP/JSON
   contract needed to host your own pages.
 - [`server/`](server/) contains a dependency-free Python example server and
-  editable test page.
-- `pcb/` contains the KiCad hardware design and manufacturing files.
-- `enclosure/` contains the enclosure and label models.
+  editable test pages.
+- [`pcb/`](pcb/) contains the KiCad hardware design and manufacturing files.
+- [`enclosure/`](enclosure/) contains the enclosure and label models.
 
 ## Downloads
 
@@ -49,8 +50,35 @@ the P2000T off before inserting or removing either cartridge.
 ### Slot-1 cartridge ROM
 
 `p2wp-cartridge.bin` is a raw, signed 16 KiB ROM image for the slot-1
-Teletekst cartridge. The programming procedure depends on the ROM, EEPROM, or
-flash cartridge being used:
+Teletekst cartridge.
+
+#### USB MultiROM (bank 01)
+
+Turn off the P2000T, remove the MultiROM, then connect it **only to USB**.
+Keep it outside the P2000T even for read-only checks. Close Cartridge Studio
+so the serial port is available.
+
+From the repository root, run `make flash-slot1` to build the latest ROM and
+program bank **01**. Use `make check-slot1` to compare without writing.
+Both commands require the [ROM build tools](src/README.md) and pySerial.
+Under WSL, Make uses Windows Python when `py.exe` is available. Install
+pySerial once with `py.exe -3 -m pip install pyserial` on Windows or WSL,
+or `python3 -m pip install pyserial` in a Linux virtual environment.
+
+With an existing `build/p2wp-cartridge.bin`, you can skip the build and
+run `py -3 src/flash_slot1.py --write` directly from Windows, or
+`python3 src/flash_slot1.py --write` on Linux. Omit `--write` to check only.
+
+The script requires exactly one compatible MultiROM and checks the signed
+ROM and all 16 banks. If bank 01 already matches, it skips the erase and
+write. Before erasing bank 01 it saves and verifies `all-banks.bin` and
+`bank-01.bin` under `build/multirom-backups/<timestamp>/`. After writing,
+it verifies the new ROM and checks that every other bank is unchanged.
+
+Wait for verification to finish. Disconnect USB, set DIP switches 1–4 to
+**OFF OFF OFF ON** for bank 01, then insert the cartridge with the P2000T off.
+
+#### Other slot-1 cartridges
 
 1. Select the exact memory device fitted to the cartridge in its programmer or
    flashing software.
@@ -80,14 +108,34 @@ or pin configuration can damage the device.
 | Raspberry Pi **Pico W** (RP2040) | `RPI-RP2` | `p2wp-pico-w.uf2` |
 | Raspberry Pi **Pico 2 W** (RP2350) | `RP2350` | `p2wp-pico-2-w.uf2` |
 
-1. Turn off the P2000T. Leave it off throughout the update.
-2. Connect a data-capable USB cable to the Pico while holding its **BOOTSEL**
-   button, then release the button when the USB drive appears.
-3. In File Explorer (or the equivalent file manager), check the BOOTSEL drive
-   name against the table above to determine which Pico variant is installed.
-4. Copy the matching `.uf2` file to that drive. The drive automatically ejects
-   and the Pico reboots when programming is complete.
-5. Unplug the USB cable, install the slot-2 cartridge if it was removed, and
+Turn off the P2000T and leave it off throughout the update. Connect the
+Pico to your computer with a USB data cable.
+
+#### Enter BOOTSEL without opening the enclosure
+
+With USB-enabled firmware installed, run the following from the repository root.
+
+```sh
+make bootsel-slot2
+```
+
+On Windows you can also run `py -3 firmware/tools/bootsel_slot2.py` directly.
+Add `--check` to the Python command to identify the cartridge without a reset.
+The helper uses pySerial, like the [slot-1 tool](#usb-multirom-bank-01).
+It looks for one USB device named `P2000T Teletekst`, sets its serial
+port to 1200 baud and waits for BOOTSEL. This command leaves flash untouched.
+
+**First installation or recovery** — Older firmware has no USB serial port.
+Unplug USB, hold the Pico's **BOOTSEL** button while reconnecting the cable,
+then release it when the drive appears. This also works if the application
+cannot start.
+
+#### Install the update
+
+1. Check the drive name against the table above and copy the matching
+   `.uf2` file to that drive. The drive automatically ejects and the Pico
+   reboots when programming is complete.
+2. Unplug the USB cable, install the slot-2 cartridge if it was removed, and
    then power on the P2000T.
 
 BOOTSEL is stored in the Pico's read-only boot ROM, so this update method
@@ -106,16 +154,24 @@ here.
 ## Hardware
 
 <p align="center">
-  <img src="docs/images/p2kpico.jpg" alt="P2000T Teletekst cartridge with Raspberry Pi Pico 2 W" width="450">
+  <img src="docs/images/p2kpico.jpg" alt="Reverse side of the slot-2 board with a Raspberry Pi Pico 2 W" width="36%">
+  <img src="docs/images/teletekst-assembled.jpg" alt="Assembled slot-2 cartridge with orange and white lettering and green and red LEDs" width="48%">
 </p>
 
 ### Enclosure
 
 <p align="center">
-  <img src="docs/images/p2000t-teletekst-enclosure.jpg" alt="Completed P2000T Teletekst cartridge enclosure" width="640">
+  <a href="docs/images/teletekst-exploded.jpg">
+    <img src="docs/images/teletekst-exploded.jpg" alt="Exploded view of the slot-2 cartridge showing the front cover, circuit board with both LEDs, and rear shell from left to right" width="100%">
+  </a>
 </p>
 
-The printable enclosure and label models are available in [`enclosure/`](enclosure/).
+The green receive LED (D1) and red transmit LED (D2) fit through the two
+openings above the lettering. The Pico mounts on the opposite side of the board.
+
+The renders show the [multicolour OpenSCAD enclosure](https://github.com/ifilot/p2000t-cartridges-openscad/tree/master/cartridges/teletekst).
+See [`enclosure/`](enclosure/) for the earlier design with stencil lettering
+([photo](docs/images/p2000t-teletekst-enclosure.jpg)).
 
 ### Circuit schematic
 
@@ -125,13 +181,66 @@ The printable enclosure and label models are available in [`enclosure/`](enclosu
   </a>
 </p>
 
+### PCB manufacturing
+
+The [Gerber and drill files](pcb/GERBERS/) come from the
+[KiCad PCB layout](pcb/p2000t-pico-web-interface.kicad_pcb). After changing
+the board, regenerate them in KiCad before packaging. To create a ZIP from
+the checked-in files, run this from the repository root.
+
+```sh
+cd pcb/GERBERS
+python3 -m zipfile -c teletekst.zip *.gbr *.drl *.gbrjob
+```
+
 ## Documentation
 
-The source menu offers NOS, P2000T Teletekst, TeletekstArchief.nl, and a custom
-server. Press `A` on that menu to choose which source should start after the
-opening screen has been left untouched for 60 seconds; cycle to `UIT` to disable
-auto-start. The opening prompt shows the remaining `AUTO-MODE` seconds beside
-`DRUK OP EEN TOETS`. An automatic start also enables automatic next-page mode.
+Open the [PORT1 screen gallery](docs/port1-mockups.html) locally to explore the
+Dutch menus. Press any key on the opening screen to skip the countdown. After
+Wi-Fi connects, choose a source with its number key.
+
+| Key | Source | Minimum Pico protocol |
+| --- | --- | --- |
+| `1` | NOS Teletekst | P2WP/2 |
+| `2` | TeletekstArchief.nl | P2WP/7 |
+| `3` | Internationale zenders via PetsciiProxy | P2WP/8 |
+| `0` | Eigen server | P2WP/4 |
+
+During Wi-Fi setup, a rotating dot in the blue strip shows that the cartridge
+is polling the Pico. After three failed manual attempts, check **Wifi-status**
+on the error screen. Press `O` to scan again.
+
+| Wifi-status | Meaning |
+| --- | --- |
+| `00` | The Pico reported a disconnected link. |
+| `01` | SLOT1 stopped waiting while the Pico still reported a connection in progress. |
+| `03` | The Pico could no longer find the selected network. |
+| `04` | Authentication failed. Check the password and security mode. |
+| `05` | The Pico reported a connection failure or timeout. This can happen while joining the network or waiting for an IP address. |
+| `80` | SLOT1 could not confirm the command or read a valid status from SLOT2. |
+
+On the source menu, press `A` to cycle through **Uit**, **NOS**, **Archief**
+and **Eigen server**. P2WP/6 or later saves this choice. Leave the opening
+screen untouched for 60 seconds to start the saved source with automatic page
+advance. Existing Archive settings carry over. A saved choice for the retired
+P2000T server behaves as **Uit**. International channels require a separate
+channel selection.
+
+Choose **1 - NOS TELETEKST** for `https://teletekst-data.nos.nl`. For example,
+page 101 is available at `https://teletekst-data.nos.nl/json/101-0`; the NOS
+source already uses this service, so no custom server URL is needed.
+
+Choose **3 - Internationale zenders** for the channels at
+[`http://petsciiproxy.nl:8080`](http://petsciiproxy.nl:8080). Use `P`/`N` or the
+arrow keys to browse four lists, `1`–`9` to select a channel, and `STOP` to
+return. The 35 presets include ARD, ZDF, ORF, Ceefax, Teefax, Nordic and Swiss
+services, and community channels. This requires updated Pico firmware supporting
+P2WP/8. Channel selection lasts for the session; the saved custom URL and
+autostart choice are preserved. Availability depends on the upstream service;
+MTVA is omitted because upstream lists it as offline. Accented letters use
+Viewdata fallbacks where the P2000T character set cannot display them.
+The cartridge date/time overlay is disabled for these channels so their own
+header clock remains visible.
 
 ### Keymap
 
@@ -152,15 +261,14 @@ page and subpage fixed until you resume.
 | Page | `L` / `A` | Toggle automatic subpage looping (pause/resume) |
 | Page | `V` | Toggle automatic next-page mode |
 | Page | `?` or `R` | Reveal or conceal hidden text |
-| Page | `Z` | Cycle normal, upper-half, and lower-half zoom |
-| Page | `H` | Open the on-screen help page; any key returns |
+| Page | `H` | Open help. Press `2` for build information or another key to return |
 | Page | `W` | Return to Wi-Fi setup |
 | Page | `STOP` | Return to source selection |
-| Source menu | `1`, `2`, `3`, or `0` | Choose NOS, P2000T, P2WP/7 Archive, or a custom server |
+| Source menu | `1`, `2`, `3`, or `0` | Choose NOS, Archive, international channels, or a custom server |
 | Source menu | `A` | Cycle the persistent 60-second auto-start source |
 | Source menu | `H` | Open the on-screen help page |
 | Input dialog | Backspace | Delete the last character or digit |
-| Input dialog | Shift-`STOP` | Cancel Wi-Fi or custom-server input |
+| Input dialog | `STOP` or Shift-`STOP` | Cancel Wi-Fi or custom-server input |
 
 The main number row and numeric keypad both work for page and subpage entry.
 
@@ -173,10 +281,10 @@ server](docs/custom-server.md) for the required routes and response fields.
 > [!WARNING]
 > Certificate and hostname verification is disabled for a custom HTTPS server,
 > so self-signed and private-CA certificates work. Use only a server and network
-> you trust. The built-in services continue to use verified HTTPS. Archive
+> you trust. NOS and Archive use verified HTTPS. Archive
 > requires P2WP/7 so it always uses the dedicated, verified transport.
 
-[`docs/protocol.md`](docs/protocol.md) is the canonical P2WP/2–7 interface
+[`docs/protocol.md`](docs/protocol.md) is the canonical P2WP/2–8 interface
 specification. The Sphinx documentation also includes a
 [P2000T BASIC](docs/basic.rst) client guide.
 
@@ -203,24 +311,69 @@ boots it in the emulator. This needs the dependencies listed in
 `ARGS`, for example `make run ARGS="--p2wp-version 2"`, or replace the network
 mode with `EMUFLAGS`.
 
+To build the cartridge ROM and firmware for both Pico W and Pico 2 W, run:
+
+```sh
+make dist
+```
+
+This produces `build/p2wp-cartridge.bin`, `build/p2wp-pico-w.uf2`, and
+`build/p2wp-pico-2-w.uf2`. It requires Docker for the pinned Z88DK toolchain,
+Python 3, CMake, Ninja, the ARM cross-compiler (`arm-none-eabi-gcc`), and a
+Raspberry Pi Pico SDK with submodules checked out and `PICO_SDK_PATH` pointing
+to it. The release workflow uses SDK 2.1.1. The emulator is not required.
+
+To select a Python interpreter explicitly (for example, to bypass a pyenv
+shim), use `make dist PYTHON=/usr/bin/python3`.
+
 ### Cartridge
 
 Build the production C cartridge in the pinned Z88DK Docker toolchain and run
 its emulator integration test with:
 
 ```sh
-make -C src
+make -C src verify
 make -C src smoke
 ```
 
-This produces the sole release image, `build/p2wp-cartridge.bin`. See
+The 16 KiB image in `build/p2wp-cartridge.bin` runs directly from ROM. The
+build records free ROM space and RAM use in `build/cartridge/measurements.json`. See
 [`src/README.md`](src/README.md) for its architecture and memory map.
 
 ### PICO Firmware
 
+Run `make firmware` from the repository root to build both firmware variants
+with the release filenames listed above.
+
 Build the firmware with `cmake -S firmware -B firmware/build -G Ninja` followed
 by `cmake --build firmware/build`; this requires `PICO_SDK_PATH` to point to a
 Raspberry Pi Pico SDK.
+
+#### Firmware stack layout
+
+Core 0 runs Wi-Fi, lwIP and TLS; core 1 handles the P2000T mailbox. Keep the
+network stack at **8 KiB or larger**, separately reserved in main RAM, and the
+mailbox stack at **4 KiB or larger** in its scratch bank. The build adapts the
+SDK linker script in [`firmware/cmake/network_stack.cmake`](firmware/cmake/network_stack.cmake),
+limits heap growth below the network stack, checks the layout at link time,
+and enables SDK stack guards on both cores. Review this adaptation when
+upgrading the Pico SDK; configuration fails if the expected linker layout changes.
+
+The original SDK default gave core 0 a 2 KiB stack reservation in a 4 KiB
+scratch bank adjacent to the mailbox stack. ARM compiler analysis found an
+ECDSA certificate-verification path using about 4,144 bytes on Pico W,
+compared with about 3,688 bytes on Pico 2 W. An HTTPS request on the original layout
+could take this path and overwrite the mailbox stack on Pico W,
+causing cartridge timeout `81` and subsequent "PICO W niet gevonden" errors.
+A P2000T reset does not reset the Pico. Increasing only a timeout or the
+stack-size macro without fixing the linker reservation does not address this.
+
+When changing TLS configuration, compiler flags, or the SDK, check stack use
+on **both boards**, including the nested ECDSA/internal-DRBG path. Host HTTP
+recovery tests stub TLS and cannot detect this overflow. Hardware validation
+should repeat NOS → STOP → Archive → STOP → NOS, starting with a fully
+power-cycled Pico, and confirm that page fetching and the local link remain
+responsive. Also test selecting Archive first after power-on.
 
 The host-side replay tool fetches a live NOS response and passes it through the
 same size limit and JSON-to-SAA5050 decoder as the Pico firmware:
@@ -235,11 +388,17 @@ For a saved response, build with `make -C firmware/tools` and run
 reported as the Pico's `06`/`07` code plus the rejected decoder stage or row,
 which makes captured API responses suitable as regression fixtures.
 
-After Wi-Fi connects, firmware can securely query the repository's latest
-GitHub release. Two rows beneath the post-login source menu show that online
-version beside the installed cartridge and firmware versions. Both cartridge
-and Pico artifacts use the repository's canonical `VERSION` value. The Pico
-generation remains available to hosts through the `DEVICE_INFO` protocol command.
+Press `H` followed by `2` to check the cartridge version, build time and
+compiler. Both cartridge and Pico artifacts use the repository's canonical
+`VERSION` value. Hosts can query Pico hardware and firmware versions through
+`DEVICE_INFO` and request a release lookup via `VERSION_CHECK_START`.
+
+The cartridge's green LED (D1, GPIO27) indicates received network traffic
+(download/RX); the red LED (D2, GPIO28) indicates transmitted network traffic
+(upload/TX). Both start off and light for 75 ms after activity, extending the
+pulse when more packets arrive. Sustained traffic can keep an LED lit. These
+indicators cover all station network traffic, including DNS, time synchronization,
+and TCP acknowledgements, so both LEDs can light during a page download.
 
 The emulator directly compiles the firmware's portable production command
 processor. Its end-to-end cartridge tests therefore cover the same protocol

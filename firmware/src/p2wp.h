@@ -1,3 +1,7 @@
+/**
+ * @file p2wp.h
+ * @brief P2WP wire framing and protocol identifiers.
+ */
 #ifndef P2WP_H
 #define P2WP_H
 
@@ -7,7 +11,7 @@
 
 #define P2WP_BOOTSTRAP_VERSION 2u
 #define P2WP_MIN_VERSION 2u
-#define P2WP_MAX_VERSION 7u
+#define P2WP_MAX_VERSION 8u
 #define P2WP_VERSION P2WP_MAX_VERSION
 #define P2WP_MAX_PAYLOAD 512u
 #define P2WP_HEADER_SIZE 6u
@@ -55,12 +59,15 @@ enum p2wp_type {
 #define P2WP_TELETEKST_MENU_SOURCE_NOS 1u
 #define P2WP_TELETEKST_MENU_SOURCE_P2000T 2u
 #define P2WP_TELETEKST_MENU_SOURCE_ARCHIVE 3u
+// Each FETCH_ROWS response carries this many complete 40-column display rows.
+#define P2WP_TELETEKST_ROWS_PER_CHUNK 6u
 
 enum p2wp_teletekst_source {
     P2WP_TELETEKST_SOURCE_NOS = 0,
     P2WP_TELETEKST_SOURCE_P2000T = 1,
     P2WP_TELETEKST_SOURCE_CUSTOM = 2,
     P2WP_TELETEKST_SOURCE_ARCHIVE = 3,
+    P2WP_TELETEKST_SOURCE_INTERNATIONAL = 4,
 };
 
 /** Stable errors returned in TELETEKST_FETCH_STATUS. */
@@ -141,8 +148,8 @@ typedef struct {
 /**
  * @brief Calculate a CRC-16/CCITT-FALSE checksum.
  *
- * @param data Bytes to include in the checksum.
- * @param length Number of bytes in @p data.
+ * @param[in] data Bytes to include; must be readable for @p length bytes.
+ * @param[in] length Number of bytes in @p data.
  * @return The 16-bit checksum using polynomial 0x1021 and initial value 0xffff.
  */
 uint16_t p2wp_crc16(const uint8_t *data, size_t length);
@@ -150,7 +157,11 @@ uint16_t p2wp_crc16(const uint8_t *data, size_t length);
 /**
  * @brief Select the newest protocol revision shared by two ordered ranges.
  *
- * @return Selected revision, or zero when the ranges do not overlap.
+ * @param[in] host_minimum Lowest host revision.
+ * @param[in] host_maximum Highest host revision.
+ * @param[in] peripheral_minimum Lowest peripheral revision.
+ * @param[in] peripheral_maximum Highest peripheral revision.
+ * @return Selected revision, or zero for inverted or disjoint ranges.
  */
 uint8_t p2wp_select_version(
     uint8_t host_minimum,
@@ -165,7 +176,7 @@ uint8_t p2wp_select_version(
  * The identity covers the decoded header and payload, independently of the
  * escaping used by the wire representation.
  *
- * @param frame Decoded frame to identify.
+ * @param[in] frame Non-null decoded frame with payload_length <= P2WP_MAX_PAYLOAD.
  * @return CRC-based identity of the frame header and payload.
  */
 uint16_t p2wp_frame_identity(const p2wp_frame_t *frame);
@@ -184,7 +195,7 @@ void p2wp_parser_init(p2wp_parser_t *parser);
  * Intermediate bytes return P2WP_PARSE_NONE.
  *
  * @param[in,out] parser Parser state retained between bytes.
- * @param byte Next encoded wire byte.
+ * @param[in] byte Next encoded wire byte.
  * @param[out] frame Destination for a successfully decoded frame.
  * @return Current parsing result.
  */
@@ -197,9 +208,9 @@ p2wp_parse_result_t p2wp_parser_feed(
 /**
  * @brief Encode a decoded frame into its escaped P2WP wire representation.
  *
- * @param frame Frame header and payload to encode.
+ * @param[in] frame Frame header and payload to encode.
  * @param[out] output Destination for delimiters, escaped body, and CRC.
- * @param capacity Number of bytes available in @p output.
+ * @param[in] capacity Number of bytes available in @p output.
  * @return Encoded byte count, or zero for invalid input or insufficient space.
  */
 size_t p2wp_encode(

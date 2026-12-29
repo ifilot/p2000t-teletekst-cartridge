@@ -14,7 +14,7 @@
 enum {
   P2WP_BOOTSTRAP_VERSION = 2,
   P2WP_MIN_VERSION = 2,
-  P2WP_MAX_VERSION = 7,
+  P2WP_MAX_VERSION = 8,
   P2WP_TYPE_HELLO = 1,
   P2WP_FLAG_RESPONSE = 1,
   P2WP_FLAG_ERROR = 2,
@@ -349,6 +349,9 @@ enum p2wp_result p2wp_request(p2wp_session_t *session, uint8_t type,
   }
   result = transact(session->version, type, session->next_sequence, payload,
                     payload_length, reply);
+  /* A reused transmit buffer must not retain a previous Wi-Fi password. */
+  volatile uint8_t *sent = request + P2WP_HEADER_SIZE;
+  while (payload_length--) *sent++ = 0;
   if (result == P2WP_OK || result == P2WP_REMOTE_ERROR) {
     ++session->next_sequence;
   }

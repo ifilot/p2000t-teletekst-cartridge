@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PORT 1 · P2000T Teletekst — Screen studies</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172733;--teal:#08665d;--line:#cfd6d5;--paper:#f4f5f1;color:var(--ink);background:var(--paper);font:15px/1.45 system-ui,sans-serif}
+body,h1,h2,p{margin:0}
+button,a{color:inherit;font:inherit;cursor:pointer}
+button{background:white;border:1px solid var(--line);border-radius:7px;padding:8px 13px;font-weight:550}
+button:hover,a:hover{color:var(--teal);background:#e2eeea}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,a:focus-visible{outline:3px solid #00968c}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:16px 3vw;background:var(--ink);color:white;gap:16px}
+header b{font-size:18px;letter-spacing:-.4px}
+.mark{width:24px;height:24px;background:linear-gradient(to bottom,#fed443 28%,transparent 28% 36%,#63e1d3 36% 64%,transparent 64% 72%,#fff 72%);transform:skew(-16deg)}
+header span,.tag,nav strong,.num,small{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase}
+header span{color:#abd2cc}
+header button{background:#293e4b;border-color:#516575;font-size:14px}
+.push{margin-left:auto}
+.layout{display:grid;grid-template-columns:244px minmax(0,1fr);max-width:1510px;margin:auto}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:12px;border-right:1px solid var(--line);scrollbar-width:thin}
+nav strong{display:block;color:#546975;padding:16px 9px 5px}
+nav a{display:flex;align-items:baseline;gap:10px;padding:6px 9px;border-radius:5px;text-decoration:none;font-size:14px}
+.num{color:#75858d}
+nav a[aria-current]{background:var(--teal);color:white}
+nav a[aria-current] .num{color:#ace6da}
+main{padding:26px clamp(16px,3vw,54px);min-width:0}
+.tag{color:var(--teal)}
+h1{font-size:clamp(22px,2.1vw,32px);line-height:1.25;letter-spacing:-.035em;margin-top:3px}
+#stage{display:grid;grid-template-columns:minmax(0,1fr) 242px;align-items:start;gap:26px;margin:22px 0}
+#frame{position:relative;background:black;border:8px solid #1d272c;border-radius:8px;overflow:hidden;box-shadow:0 6px 18px #1727331a}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;image-rendering:pixelated;background:black}
+#frame.square canvas{aspect-ratio:1}
+#frame.grid:after{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#aaa7 1px,transparent 1px),linear-gradient(to bottom,#aaa7 1px,transparent 1px);background-size:2.5% calc(100% / 24)}
+#tools{margin-top:12px;gap:7px}
+#tools button{font-size:13px;padding:6px 10px}
+button[aria-pressed=true]{color:white;background:var(--teal)}
+aside p{margin:8px 0 18px}
+aside .links{display:flex;flex-direction:column;gap:6px;margin:10px 0 15px}
+.links button{text-align:left;font-size:14px}
+kbd{display:inline-block;min-width:24px;padding:2px 6px;text-align:center;border-radius:4px;background:#dceeea;color:#104b45;font:bold 13px monospace;margin-right:6px}
+footer,.muted{color:#526570;font-size:13px}
+footer{padding:16px 0;border-top:1px solid var(--line)}
+footer a{text-underline-offset:3px}
+#gallery{padding:24px 3vw 50px;max-width:1600px;margin:auto}
+h2{font-size:20px;letter-spacing:-.02em;margin:28px 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:18px}
+.tiles a{display:block;text-decoration:none;break-inside:avoid}
+.tiles canvas{border-radius:4px;margin-bottom:6px}
+[hidden]{display:none!important}
+select{display:none;width:100%;font:inherit;padding:10px;margin-bottom:14px}
+@media(max-width:1110px){#stage{grid-template-columns:1fr}aside .links{flex-direction:row;flex-wrap:wrap}}
+@media(max-width:830px){nav,header span{display:none}.layout{grid-template-columns:1fr}select{display:block}main{padding:16px}header{gap:9px}header b{font-size:16px}header button{font-size:12px;padding:7px}.mark{width:16px;height:16px}}
+@media(max-width:550px){#print{display:none}#stage{margin:15px 0;gap:16px}.row{gap:5px}.row button{padding:7px}h1{font-size:20px}}
+@page{size:A4 landscape;margin:10mm}
+@media print{
+  :root{background:white}
+  header,.layout,#gallery>p,#gallery>h1{display:none!important}
+  #gallery,#gallery[hidden]{display:block!important;padding:0}
+  .sheet{break-before:page}
+  .sheet:first-of-type{break-before:auto}
+  h2{margin:0 0 3mm;font-size:15pt}
+  .tiles{grid-template-columns:repeat(3,1fr);gap:7mm 4mm}
+  .tiles a{font-size:10pt}
+  .tiles canvas{border-radius:0}
+}
+</style>
+<header><i class="mark"></i><b>P2000T Teletekst</b><span>Port 1 / Screen studies</span>
+<button class="push" id="index">All screens</button><button id="print">Print set</button></header>
+<div class="layout" id="detail">
+<nav aria-label="Screen list"></nav>
+<main>
+<select aria-label="Select a screen"></select>
+<div class="row"><div><div class="tag" id="section"></div><h1></h1></div>
+<button class="push" id="prev" title="Page Up" aria-label="Previous mockup">←</button>
+<button id="next" title="Page Down" aria-label="Next mockup">→</button></div>
+<div id="stage">
+<div><div id="frame"><canvas width="240" height="240" lang="nl" role="img"></canvas></div>
+<div id="tools" class="row"><button id="grid" aria-pressed="false">40 × 24 grid</button>
+<button id="aspect" aria-pressed="false">Square pixels</button>
+<button class="push" id="png">Save PNG</button><button id="bin">960 B ↓</button></div></div>
+<aside><div class="tag">Design note</div><p id="note"></p>
+<div id="choices"><div class="tag">Preview links</div><div class="links"></div></div>
+<p class="muted">Use the buttons or the keys shown here. Esc acts as STOP. Page Up and Page Down step through the set.</p>
+<p class="muted">Static examples only. The preview never saves input or connects to a server.</p></aside>
+</div>
+<footer>PORT 1 · SAA5050 · 40 × 24 cells · 4:3 CRT preview · 6 × 10 glyphs from the P2000T emulator
+<a class="push" href="#sources">Source menu</a></footer>
+</main></div>
+<div id="gallery" hidden><h1>PORT 1 · Screen studies</h1>
+<p class="muted">Open a screen to inspect the grid, follow a preview link or export the display bytes.</p></div>
+<script>
+'use strict';
+// Each screen is a packed 40 × 24 frame. Every control consumes one cell.
+// The embedded font is emulator/assets/Default.fnt. NOS page 100 was captured
+// through the built cartridge using https://teletekst-data.nos.nl/json/100.
+const unpack = str => Uint8Array.from(atob(str), ch => ch.charCodeAt(0));
+const font = unpack('AAAAAAAAAAAAAAAEBAQEBAAEAAAACgoKAAAAAAAAAAYJCBwICB8AAAAOFRQOBRUOAAAAGBkCBAgTAwAAAAgUFAgVEg0AAAAEBAQAAAAAAAAAAgQICAgEAgAAAAgEAgICBAgAAAAEFQ4EDhUEAAAAAAQEHwQEAAAAAAAAAAAABAQIAAAAAAAOAAAAAAAAAAAAAAAABAAAAAABAgQIEAAAAAAEChEREQoEAAAABAwEBAQEDgAAAA4RAQYIEB8AAAAfAQIGAREOAAAAAgYKEh8CAgAAAB8QHgEBEQ4AAAAGCBAeEREOAAAAHwECBAgICAAAAA4REQ4REQ4AAAAOEREPAQIMAAAAAAAEAAAABAAAAAAABAAABAQIAAACBAgQCAQCAAAAAAAfAB8AAAAAAAgEAgECBAgAAAAOEQIEBAAEAAAADhEXFRcQDgAAAAQKEREfEREAAAAeEREeEREeAAAADhEQEBARDgAAAB4RERERER4AAAAfEBAeEBAfAAAAHxAQHhAQEAAAAA4REBATEQ8AAAAREREfERERAAAADgQEBAQEDgAAAAICAgICEgwAAAAREhQYFBIRAAAAEBAQEBAQHwAAABEbFRUREREAAAARERkVExERAAAADhERERERDgAAAB4RER4QEBAAAAAOERERFRINAAAAHhERHhQSEQAAAA4REA4BEQ4AAAAfBAQEBAQEAAAAERERERERDgAAABEREQoKBAQAAAAREREVFRUKAAAAEREKBAoREQAAABERCgQEBAQAAAAfAQIECBAfAAAAAAQIHwgEAAAAABAQEBAWAQIEBwAABAIfAgQAAAAAAAQOFQQEAAAAAAoKHwofCgoAAAAAAAAfAAAAAAAAAAAOAQ8RDwAAABAQHhERER4AAAAAAA8QEBAPAAAAAQEPERERDwAAAAAADhEfEA4AAAACBAQOBAQEAAAAAAAPERERDwEOABAQHhEREREAAAAEAAwEBAQOAAAABAAMBAQEBAQIAAgICQoMCgkAAAAMBAQEBAQOAAAAAAAaFRUVFQAAAAAAHhEREREAAAAAAA4REREOAAAAAAAeERERHhAQAAAADxEREQ8BAQAAAAsMCAgIAAAAAAAPEA4BHgAAAAAEDgQEBAIAAAAAABEREREPAAAAAAAREQoKBAAAAAAAEREVFQoAAAAAABEKBAoRAAAAAAARERERDwEOAAAAHwIECB8AAAAICAgICQMFBwEACgoKCgoKCgAAABgEGAQZAwUHAQAABAAfAAQAAAAAHx8fHx8fHwAAAAAAAAAAAAAAADg4OAAAAAAAAAAHBwcAAAAAAAAAPz8/AAAAAAAAAAAAADg4ODgAAAA4ODg4ODg4AAAABwcHODg4OAAAAD8/Pzg4ODgAAAAAAAAHBwcHAAAAODg4BwcHBwAAAAcHBwcHBwcAAAA/Pz8HBwcHAAAAAAAAPz8/PwAAADg4OD8/Pz8AAAAHBwc/Pz8/AAAAPz8/Pz8/PwAAAAAAAAAAAAA4ODg4ODgAAAAAODg4BwcHAAAAADg4OD8/PwAAAAA4ODgAAAA4ODg4ODg4ODg4ODg4ODg4OAcHBzg4ODg4ODg/Pz84ODg4ODg4AAAABwcHBzg4ODg4OAcHBwc4ODgHBwcHBwcHODg4Pz8/BwcHBzg4OAAAAD8/Pz84ODg4ODg/Pz8/ODg4BwcHPz8/Pzg4OD8/Pz8/Pz84ODgAAAAAAAAABwcHODg4AAAAAAcHBwcHBwAAAAAHBwc/Pz8AAAAABwcHAAAAODg4OAcHBzg4ODg4ODgHBwcHBwc4ODg4BwcHPz8/ODg4OAcHBwAAAAcHBwcHBwc4ODgHBwcHBwcHBwcHBwcHBwcHBz8/PwcHBwcHBwcAAAA/Pz8/BwcHODg4Pz8/PwcHBwcHBz8/Pz8HBwc/Pz8/Pz8/BwcHAAAAAAAAAD8/Pzg4OAAAAAA/Pz8HBwcAAAAAPz8/Pz8/AAAAAD8/PwAAADg4ODg/Pz84ODg4ODg4Pz8/BwcHODg4OD8/Pz8/Pzg4ODg/Pz8AAAAHBwcHPz8/ODg4BwcHBz8/PwcHBwcHBwc/Pz8/Pz8HBwcHPz8/AAAAPz8/Pz8/Pzg4OD8/Pz8/Pz8HBwc/Pz8/Pz8/Pz8/Pz8/Pz8/PwAAAAAAAAAAAAAYGAAAAAAAAAAAAwMAAAAAAAAAABsbAAAAAAAAAAAAAAAYGBgAAAAAGBgAGBgYAAAAAAMDABgYGAAAAAAbGwAYGBgAAAAAAAAAAwMDAAAAABgYAAMDAwAAAAADAwADAwMAAAAAGxsAAwMDAAAAAAAAABsbGwAAAAAYGAAbGxsAAAAAAwMAGxsbAAAAABsbABsbGwAAAAAAAAAAAAAAGBgAGBgAAAAAABgYAAMDAAAAAAAYGAAbGwAAAAAAGBgAAAAAGBgYABgYABgYABgYGAAYGAADAwAYGBgAGBgAGxsAGBgYABgYAAAAAAMDAwAYGAAYGAADAwMAGBgAAwMAAwMDABgYABsbAAMDAwAYGAAAAAAbGxsAGBgAGBgAGxsbABgYAAMDABsbGwAYGAAbGwAbGxsAGBgAAAAAAAAAAAMDABgYAAAAAAADAwADAwAAAAAAAwMAGxsAAAAAAAMDAAAAABgYGAADAwAYGAAYGBgAAwMAAwMAGBgYAAMDABsbABgYGAADAwAAAAADAwMAAwMAGBgAAwMDAAMDAAMDAAMDAwADAwAbGwADAwMAAwMAAAAAGxsbAAMDABgYABsbGwADAwADAwAbGxsAAwMAGxsAGxsbAAMDAAAAAAAAAAAbGwAYGAAAAAAAGxsAAwMAAAAAABsbABsbAAAAAAAbGwAAAAAYGBgAGxsAGBgAGBgYABsbAAMDABgYGAAbGwAbGwAYGBgAGxsAAAAAAwMDABsbABgYAAMDAwAbGwADAwADAwMAGxsAGxsAAwMDABsbAAAAABsbGwAbGwAYGAAbGxsAGxsAAwMAGxsbABsbABsbABsbGwAbGwA=');
+const nos = unpack('A3phIDA1LnNlcCAxMjozNDo1NSAgIE5PUyBUZWxldGVrc3QDMTAwIAQdFzwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsNCAEHRd1cHAwIGBwcHBwcHBwcHBwMCBgcHBwcHBwcHBwcHAgIHBwcDUgBB0gICAXNSBqIGBwNSB/fyBgcDUgaiBgcDUgNSA1IHB6ICA1ICAgIAQdICAgFzUgaiAqLzUgf38gKi81IGogKi81IGVwNSAvbyAgNSAgICAEHSAgIBc1IGogaHw1IH9/IGh8NSBqIGh8NSA0IH18IGogIDUgICAgBB0gICAXNSBqICIjNSAjayAiIzUgaiAiIzUgNSA3IyBqICA1ICAgIBd8fHx8cHNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzcXh8fHwgHQRCdXVybGFuZGVuIFZTOnN0b3AgbWV0IGFhbnZhbGxlbiAxMzIgIB0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAdBERlbW9jcmF0ZW4gd29lZGVuZCBuYSBhYW52YWxsZW4uIDEyOSAgHSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIB0EQ3ViYW5lbiBwcm90ZXN0ZXJlbiBpbiBIYXZhbmEuLiAgMTI4ICAdICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgHQR2LlZlZW4gdWl0Z2VzY2hha2VsZCBvcCBXSyBEYXJ0cyA2NzUgIB0gIEtpbmQgZG9vZCBiaWogaW5jaWRlbnQgTm9vcmR3b2xkZSAgIBRzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3MEHQcdBG5pZXV3cyAgICAgMTAxHSAHc3BvcnQgICAgICAgICA2MDAgBB0gIAd0ZWxldmlzaWUgIDIwMCAgIHdlZXIsdmVya2VlciAgNzAwIAQdICAHcmFkaW8gICAgICAyNTAgICB2b2V0YmFsICAgICAgIDgwMCAEHQcdBGZpbmFuY2llZWwgNTAxHSAHb25kZXJ0aXRlbGluZyA4ODggBB0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBRzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3MEHSAgICAgICAHY29weXJpZ2h0IE4BTwdTICAyMDI2ICAgICAgICAg');
+const palette = ['#000000','#ff0000','#00ff00','#ffff00','#0000ff','#ff00ff','#00ffff','#ffffff'];
+const [,,G,Y,B,,C,W] = palette.map((_,i)=>String.fromCharCode(i));
+const bg='\x1d', end='\x1c', tall='\x0d';
+const gfx = c => String.fromCharCode(c.charCodeAt(0)+16);
+const pad = n => String(n).padStart(2,'0');
+const screens=[];
+let group, current;
+function screen(id,name,note,links={},data=new Uint8Array(960).fill(32)){
+  current={id,name,note,links,group,data,number:pad(screens.length+1)};
+  screens.push(current);
+}
+function put(y,x,t){
+  if(x<0 || x+t.length>40 || y<0 || y>=24 || /[^\x00-\x7f]/.test(t))
+    throw Error(current.id+' row '+y+' col '+x+' overflow or invalid glyph '+t);
+  current.data.set(Array.from(t,ch=>ch.charCodeAt(0)),40*y+x);
+}
+function text(y,t,c=W,x=3){put(y,x-1,c+t)}
+function center(y,t,c=W){text(y,t,c,Math.floor((40-t.length)/2))}
+function band(y,t){put(y,0,B+bg+t.padEnd(37)+end)}
+function header(title,section='TELETEKST'){
+  band(1,W+'P2000T '+C+section+W+'v0.6.0'.padStart(26-section.length));
+  put(3,1,Y+tall+title);
+}
+function foot(...keys){band(22,keys.map(([k,a])=>Y+k+W+a).join('  '))}
+function option(y,k,t,x=10){text(y,k.padEnd(x-4)+W+t,C)}
+function pair(y,k,t){text(y,k.padEnd(12)+W+t,C)}
+function rule(y){put(y,2,gfx(B)+'s'.repeat(35))}
+function note(y,t,c=C){center(y,t,c)}
+function label(y,t){text(y,t,Y)}
+// Two by three mosaic pixels per cell. The lower right pixel is bit 6.
+function art(y,colour,pixels,back=false){
+  const w=pixels[0].length, start=Math.floor((40-Math.ceil(w/2))/2);
+  for(let j=0;j<pixels.length;j+=3){
+    let s='';
+    for(let i=0;i<w;i+=2){
+      let v=32;
+      for(let b=0;b<6;b++)
+        if(pixels[j+Math.floor(b/2)]?.[i+b%2]==='1')v|=[1,2,4,8,16,64][b];
+      s+=String.fromCharCode(v);
+    }
+    if(back)band(y+j/3,gfx(colour).padStart(start-2)+s);
+    else put(y+j/3,start-1,gfx(colour)+s);
+  }
+}
+const glyphs={
+  P:'126 127 99 99 127 126 96 96 96',2:'62 127 99 3 30 60 112 127 127',
+  0:'62 127 99 99 99 99 99 127 62',T:'127 127 12 12 12 12 12 12 12',
+  E:'127 127 96 96 124 96 96 127 127',L:'96 96 96 96 96 96 96 127 127',
+  K:'99 102 108 120 124 110 103 99 99',S:'63 127 96 124 62 7 3 127 126'
+};
+function word(y,t,c){
+  art(y,c,Array.from({length:9},(_,i)=>Array.from(t,l=>
+    Number(glyphs[l].split(' ')[i]).toString(2).padStart(7,'0').slice(l==='T'?1:0)).join('0')),true);
+}
+const icons={
+  wifi:[0x07e0,0x1ff8,0x381c,0x6006,0xc3c3,0x0ff0,0x1818,0x300c,0x0180,0x03c0,0x0180,0],
+  ok:[0,0,3,7,14,28,0x6038,0x7070,0x38e0,0x1dc0,0xf80,0x700],
+  alert:[0x0180,0x03c0,0x0660,0x0c30,0x1998,0x318c,0x6186,0xc183,0xc003,0xc183,0xffff,0xffff],
+  link:[0,0x0ff0,0x1818,0x1818,0x1818,0x7ffe,0x7ffe,0x6006,0x6186,0x6006,0x7ffe,0],
+  page:[0x3ffc,0x300c,0x37ec,0x300c,0x37ec,0x300c,0x37ec,0x300c,0x370c,0x300c,0x3ffc,0]
+};
+function icon(kind,y=7){
+  art(y,({ok:G,alert:Y})[kind]||C,icons[kind].map(n=>n.toString(2).padStart(16,'0')));
+}
+function status(title,kind,a,b,info,section='WIFI'){
+  header(title,section);icon(kind);
+  center(13,a);center(15,b);
+  rule(18);note(20,info,kind==='ok'?G:kind==='alert'?Y:C);
+}
+const wait=()=>band(22,W+' Even geduld...');
+const back=['STOP','Terug'], sourceKey=['STOP','Bronnen'], wifiKey=['W','Wifi'];
+// Untagged links illustrate alternate outcomes without assigning hardware keys.
+const waitLinks = target=>({next:target});
+
+group='Startup';
+screen('start','Opening screen','The large mosaic is reserved for startup. A key skips the countdown. With autostart enabled, waiting selects the saved source after Wi-Fi connects.',{Enter:'hello',next:'timer'});
+center(1,'INTERNET TELETEKST',C);
+band(4,'');word(5,'P2000T',C);band(8,'');word(9,'TELETEKST',W);band(12,'');
+center(16,'Druk op een toets',Y);
+center(18,'Verder over 60 seconden');
+center(22,'P2000T   /   v0.6.0',C);
+screen('timer','Countdown','The timer occupies a fixed position so the rest of the screen stays still. PORT 1 learns the saved source only after the handshake.',{Enter:'hello',next:'profile'});
+current.data.set(screens[0].data);center(18,'Verder over  3 seconden');
+screen('hello','Check PORT 2','This separates the initial HELLO request from Wi-Fi scanning. A connection failure should identify the device that needs attention.',{next:'scan',alternate:'profile'});
+status('Cartridge controleren','link','Contact maken met de Pico','in de tweede sleuf.','P2WP verbinden...','OPSTARTEN');wait();
+for(const [id,name,title,line,action] of [
+  ['absent','Missing cartridge','Geen verbinding','De Pico reageert niet.','Controleer de tweede cartridge.'],
+  ['protocol','Incompatible protocol','Versies verschillen','Geen gedeelde P2WP-versie.','Controleer beide firmwareversies.'],
+  ['invalid','Invalid reply','Ongeldig antwoord','De Pico stuurt ongeldige gegevens.','Controleer de aansluiting.']
+]){
+  screen(id,name,'Startup stops here in the current ROM. The display gives a recovery step without offering an unavailable keyboard command.',{next:'start'});
+  status(title,'alert',line,action,'Zet de P2000T eerst uit.','OPSTARTEN');
+  band(22,W+' Start daarna opnieuw.');
+}
+
+group='Wi-Fi';
+screen('profile','Saved connection','The Pico can reuse its saved profile. Its network name is unavailable to PORT 1 at this stage.',{next:'connected',alternate:'profile-error'});
+status('Opnieuw verbinden','wifi','De Pico gebruikt het','bewaarde wifi-profiel.','Verbinding maken...');wait();
+screen('profile-error','Profile recovery','The three existing choices are separate. The delete action explicitly says that it removes the saved profile.',{O:'profile',N:'scan',V:'delete'});
+header('Verbinden mislukt','WIFI');
+text(7,'Het bewaarde profiel werkt niet.');
+option(10,'O','Opnieuw proberen');option(12,'N','Ander netwerk kiezen');option(14,'V','Bewaard profiel wissen');
+rule(17);text(19,'Na het wissen zoekt de Pico');text(20,'opnieuw naar netwerken.');
+foot(['O','Opnieuw'],['N','Nieuw'],['V','Wissen']);
+screen('delete','Delete profile','A transient state for deleting a saved profile before returning to the scan.',waitLinks('scan'));
+status('Profiel wissen','link','De Pico wist het wifi-profiel.','Daarna zoekt hij naar netwerken.','Profiel wissen...');wait();
+screen('scan','Scan for networks','One status message replaces the polling counter. Network names only appear after the scan completes.',{next:'networks',alternate:'empty'});
+status('Netwerken zoeken','wifi','De Pico zoekt naar','wifi-netwerken in de buurt.','Zoeken op 2,4 GHz...');wait();
+const networks=['Woonkamer','Werkplaats','P2000T-club','Museum gast','Studio','Hobbykamer','Bibliotheek','Gasten','Philips Retro Computer Club'];
+function list(count){
+  header('Kies een netwerk','WIFI');
+  text(6,'Nr Wifi  Netwerk',C);
+  for(let i=0;i<count;i++){
+    const bars=4-Math.floor(i/2.5);
+    put(8+i,2,C+(i+1)+gfx(G)+'4'.repeat(bars)+' '.repeat(4-bars)+Y+(['*','*','*',' ','*','!','*',' ','*'][i])+W+networks[i]);
+  }
+  rule(17);text(18,'*'+W+' Wachtwoord nodig',Y);
+  text(19,'!'+W+' Niet ondersteund',Y);
+  text(20,' '+W+' Geen teken bij een open netwerk');
+  foot(['1-'+count,'Kies netwerk'],['STOP','Annuleren']);
+}
+screen('networks','Network selection','Nine results fit with four signal bars and a 27-character network name. Try 1 for a protected network, 4 for an open one or 6 for unsupported security.',{'1':'visibility','2':'visibility','3':'visibility','4':'connect','5':'visibility','6':'unsupported','7':'visibility','8':'connect','9':'visibility',STOP:'cancel'});
+list(9);
+screen('few','Short network list','The key range follows the result count. The legend and action strip stay in the same place.',{'1':'visibility','2':'visibility','3':'visibility',STOP:'cancel'});list(3);
+for(const [id,name,title,a,b] of [
+  ['empty','No results','Geen netwerk gevonden','Controleer of de router aanstaat','en een 2,4 GHz-netwerk aanbiedt.'],
+  ['unsupported','Unsupported security','Niet ondersteund','De Pico ondersteunt de','beveiliging van dit netwerk niet.'],
+  ['cancel','Setup cancelled','Instellen gestopt','Er is geen nieuwe','wifi-verbinding gemaakt.'],
+  ['failed','Connection failed','Geen verbinding','Na drie pogingen is het','verbinden niet gelukt.']
+]){
+  screen(id,name,'O restarts the scan. STOP returns to source selection during an in-session Wi-Fi change.',{O:'scan',STOP:'sources'});
+  status(title,'alert',a,b,'Kies een ander netwerk.');foot(['O','Opnieuw zoeken'],back);
+}
+function visibility(error){
+  header('Wachtwoord invoeren','WIFI');
+  label(7,'Woonkamer');text(9,'Wilt u het wachtwoord zien');text(10,'tijdens het typen?');
+  option(13,'J','Tekens tonen');option(15,'N','Sterretjes tonen');
+  rule(18);note(20,error?'Te kort. Typ minimaal 8 tekens.':'Gebruik 8 tot 63 tekens.',error?Y:C);
+  foot(['J','Ja'],['N','Nee'],back);
+}
+screen('visibility','Password visibility','Keep the privacy decision before the first character. The selected SSID takes the place of the network list.',{J:'plain',N:'masked',STOP:'networks'});visibility(false);
+screen('short','Short password','After a short entry the current cartridge clears the input and asks the visibility question again.',{J:'plain',N:'masked',STOP:'networks'});visibility(true);
+function input(y,value,rows){
+  for(let i=0;i<rows;i++){
+    const chunk=value.slice(i*32,i*32+32);
+    put(y+i,1,W+bg+B+chunk.padEnd(32)+' '+end);
+  }
+  if(value.length<32*rows) put(y+Math.floor(value.length/32),4+value.length%32,'\x7f');
+}
+for(const [id,name,pw] of [['masked','Masked password','***********'],['plain','Visible password','DemoPico2026'],['long','Full password','*'.repeat(63)]]){
+  screen(id,name,'Fixed examples use two 32-cell lines. The cursor occupies the next unused cell. The real password limit stays at 63.',{Enter:'connect',STOP:'networks',next:'short'});
+  header('Wachtwoord invoeren','WIFI');label(7,'Woonkamer');
+  text(10,(id==='plain'?'Zichtbaar':'Verborgen').padEnd(24)+C+pw.length+'/63');
+  input(12,pw,2);
+  text(16,'Gebruik 8 tot 63 tekens.');
+  rule(18);note(20,'Druk op ENTER om te verbinden.');
+  foot(['ENTER','Verder'],['BS','Wis'],back);
+}
+screen('connect','Connection attempts','One reusable progress screen shows the current attempt out of three. The password is no longer visible.',{next:'save',alternate:'failed'});
+status('Verbinden','wifi','De Pico maakt verbinding','met het gekozen netwerk.','Poging 2 van 3');wait();
+screen('save','Save profile','The default path stays explicit. Both options continue to the viewer.',{J:'saving',N:'connected'});
+header('Wifi verbonden','WIFI');icon('ok',6);
+center(11,'Wilt u het wifi-profiel bewaren?');
+option(14,'J','Bewaren op de Pico');option(16,'N','Alleen nu gebruiken');
+rule(18);note(20,'De Pico versleutelt het profiel.');
+foot(['J','Bewaren'],['N','Niet bewaren']);
+for(const [id,name,title,kind,a,b,msg,next] of [
+  ['saving','Save in progress','Profiel bewaren','link','De Pico versleutelt','uw wifi-profiel.','Opslaan...','saved'],
+  ['saved','Profile saved','Profiel bewaard','ok','De Pico kan de volgende keer','automatisch verbinden.','Wifi verbonden','sources'],
+  ['save-error','Profile save failed','Bewaren mislukt','alert','Uw wifi-verbinding werkt.','Het profiel is niet bewaard.','U kunt nu wel Teletekst lezen.','sources'],
+  ['connected','Connection ready','Wifi verbonden','ok','De verbinding is klaar.','U kunt nu Teletekst lezen.','Teletekst starten...','sources']
+]){
+  screen(id,name,'This is a transient result. Preview links advance immediately so the message can be reviewed at leisure.',id==='saving'?{next:'saved',alternate:'save-error'}:waitLinks(next));
+  status(title,kind,a,b,msg);wait();
+}
+
+group='Sources';
+function sources(auto,version=8,failed=false){
+  header('Kies een bron','BRONNEN');
+  for(const [i,key,label,min] of [[0,1,'NOS Teletekst',2],
+      [1,2,'Teletekstarchief.nl',7],[2,3,'Internationale zenders',8],[3,0,'Eigen server',4]]){
+    const row=7+i*2;
+    if(min>version)text(row,key+'   '+label.padEnd(22)+Y+'P2WP/'+min);
+    else option(row,String(key),label,7);
+  }
+  rule(16);
+  if(version<6)text(18,'Autostart vereist P2WP/6');
+  else text(18,'A'+W+'  Autostart na 60 s'+Y+auto,C);
+  if(failed)text(20,'Niet bewaard. Probeer opnieuw.',Y);
+  else if(version<8)text(20,'P2WP/'+version+' actief. Update de Pico.',Y);
+  else text(20,'Wifi verbonden',G);
+  foot(['1/2/3/0','Kies'],['A','Wijzig'],['H','Hulp']);
+}
+const choose={'1':'page','2':'loading','3':'channels1','0':'server',H:'help'};
+const autoSources=['Uit','NOS','Archief','Eigen server'];
+autoSources.forEach((value,i)=>{
+  screen(i?'auto'+i:'sources',i?'Autostart · '+value:'Source menu',
+    i?'A cycles through the three supported automatic sources and Off. International channels require a second choice.':'All four destinations have equal space. A changes the saved 60-second default. H opens help. The preview uses a single captured NOS page for the viewer.',
+    {...choose,A:i===3?'sources':'auto'+(i+1)});
+  sources(value);
+});
+screen('auto-error','Autostart save failed','Preserve the previous choice after a failed save. The message occupies the normal connection status row.',{...choose,A:'auto1'});sources('Uit',8,true);
+screen('legacy','Older Pico firmware','Example for P2WP/5. Unavailable entries show the required version, and their keys are inactive.',{'1':'page','0':'server',H:'help'});
+sources('Uit',5);foot(['0/1','Kies'],['H','Hulp']);
+const url='http://terra:8080';
+for(const [id,name,value] of [['server','Server address',url],['blank','Empty address',''],['full','Full address','https://teletekst.example.org:8080/'+('teletekst/'.repeat(5))+'voorbeeld01'],['url-error','Address save failed',url]]){
+  screen(id,name,'Three rows of 32 characters allow 96 bytes. The HTTPS warning stays visible. STOP returns to a redrawn source menu.',id==='blank'?{STOP:'sources',next:'server'}:{Enter:'loading',STOP:'sources',next:'url-error'});
+  header('Eigen server','BRONNEN');
+  text(6,'Basisadres'.padEnd(26)+C+String(value.length).padStart(2)+'/96');input(8,value,3);
+  text(12,'Bijv. http://terra:8080');
+  label(15,'Let op bij HTTPS');
+  text(16,'De Pico controleert het certificaat');text(17,'en de servernaam niet.');
+  rule(18);note(20,id==='url-error'?'Opslaan mislukt. Probeer opnieuw.':'Gebruik een vertrouwde server.',id==='url-error'?Y:C);
+  foot(['ENTER','Bewaar'],['BS','Wis'],back);
+}
+
+group='International';
+const channels='NOS-TT NOSNEWS BMN1 ARD-TEXT ZDF-TEXT ZDFINFO ZDFNEO 3SAT WDR-TEXT HR-TEXT SWR-BW SWR-RP ORF1 ORF2 ORF3 ORFSPORT CEEFAX TEEFAX CHUNKYTEXT WEBFAX1 WEBFAX2 SPARK TEKSTI-TV HBN-TEKSTI-TV SVT-TEXT DR-TEKST-TV SRF1 SRF2 SRFINFO RTS1 RTS2 RSILA1 RSILA2 FORUM64 TELETEXT64'.split(' ');
+for(let i=0;i<4;i++){
+  const chunk=channels.slice(i*9,i*9+9),links={STOP:'sources'};
+  if(i)links.P='channels'+i;
+  if(i<3)links.N='channels'+(i+2);
+  screen('channels'+(i+1),'Channel list '+(i+1)+'/4','PORT 1 formats the channel names supplied by PORT 2. The full service name, page count and available keys fit without truncation. Channel order matches the firmware.',links);
+  header('Kies een zender','INTERNATIONAAL');
+  text(6,'PetsciiProxy.nl'.padEnd(25)+W+'Lijst '+(i+1)+'/4',C);
+  chunk.forEach((ch,j)=>{option(8+j,String(j+1),ch,7);links[j+1]='loading'});
+  rule(18);
+  text(20,'1-'+chunk.length+W+'  Kies een zender',C);
+  foot(...(i?[['P','Vorige']]:[]),...(i<3?[['N','Volgende']]:[]),back);
+}
+
+group='Page viewer';
+screen('loading','First page','A proposed waiting screen for the initial fetch. Later fetches leave the existing page in place. The preview always opens the captured NOS example.',{next:'page',alternate:'timeout'});
+status('Pagina ophalen','page','De eerste pagina wordt geladen.','Pagina 100','Bezig met ophalen...','TELETEKST');wait();
+const viewLinks={STOP:'sources',H:'help',W:'networks',S:'subpage',V:'auto-page',A:'paused','7':'digits',N:'fetch'};
+function viewer(id,name,detail,links){
+  screen(id,name,detail,links,nos.slice());
+}
+viewer('page','NOS page 100','Real NOS page 100, decoded by the cartridge with the emulator clock. The 24 provider rows remain available. No menu bars cover the news.',viewLinks);
+viewer('fetch','Loading indicator','A single frame of the activity indicator at the upper left. The previous page stays readable during the request.',{next:'page',alternate:'missing',STOP:'sources'});
+put(0,0,gfx(W)+'\x60\x19'+W);
+viewer('digits','Page number entry','Example after two digits. The final digit starts a fetch. Backspace edits the number in the cartridge.',{'3':'fetch',STOP:'sources'});
+put(0,36,'70  ');
+viewer('subpage','Subpage entry','The four rightmost cells accept one or two digits. Enter accepts one digit. STOP restores the previous header.',{Enter:'paused','2':'paused',STOP:'page'});
+put(0,36,'S:0 ');
+viewer('auto-page','Automatic pages','V marks automatic page advance. The page number still has three cells.',{V:'page',L:'held',STOP:'sources'});
+put(0,35,'V');
+viewer('paused','Paused rotation','A marks paused subpage rotation. A or L resumes it.',{A:'page',L:'page',V:'held',STOP:'sources'});
+put(0,39,'A');
+viewer('held','Automatic pages on hold','Pausing rotation also holds automatic page advance. Both markers remain visible.',{A:'auto-page',L:'auto-page',V:'paused',STOP:'sources'});
+put(0,35,'V');put(0,39,'A');
+for(const revealed of [false,true]){
+  screen(revealed?'revealed':'concealed',revealed?'Answer revealed':'Concealed answer','Dutch example inspired by the sample server’s concealment page. R and ? change the answer in place.',{R:revealed?'concealed':'revealed','?':revealed?'concealed':'revealed',STOP:'sources'});
+  put(0,0,Y+'12:34:55'+G+'          Eigen server  '+Y+'101');
+  band(2,W+' P2000T'+C+'  RAADSEL');
+  text(6,'Wat heeft toetsen, maar opent');text(7,'geen enkele deur?');
+  text(11,'Antwoord',C);text(13,'Een piano!',revealed?Y:'\x18');
+  rule(18);text(20,'R / ?'+W+(revealed?'  Verberg het antwoord':'  Toon het antwoord'),C);
+}
+group='Page errors';
+for(const [id,name,title,line,detail] of [
+  ['missing','Missing page','Pagina niet gevonden','Pagina 899 bestaat hier niet.',''],
+  ['timeout','Timeout','Geen antwoord','De bron reageert niet op tijd.','Pagina 703      Foutcode 81'],
+  ['http','HTTP diagnostics','Serverfout','De server meldt een fout.','Pagina 101      Foutcode 05'],
+  ['network','Network error','Geen verbinding','Controleer de wifi-verbinding.','Pagina 100      Foutcode 01']
+]){
+  screen(id,name,'The recovery keys stay at the bottom. Technical details occupy their own rows when available. Start typing to request another page.',{I:'fetch',W:'networks',STOP:'sources','7':'digits'});
+  header(title,'TELETEKST');icon('alert',6);center(11,line);
+  if(detail)center(14,detail,C);
+  if(id==='http')center(15,'HTTP 503   LWIP 00   NET 00',C);
+  rule(18);note(20,'Typ een nieuw paginanummer.',Y);
+  foot(['I','Index'],wifiKey,sourceKey);
+}
+group='Help & info';
+screen('help','Keyboard help','A single reference page groups the keys by task. The arrow symbols use the P2000T glyphs. In the preview, return goes to the screen that opened help.',{'2':'info',STOP:'sources'});
+header('Toetsen','HULP 1/2');
+label(6,'Pagina');
+pair(7,'100-899','Pagina kiezen');pair(8,'START / I','Naar pagina 100');
+pair(9,'[ P  /  ] N','Vorige / volgende');pair(10,'V','Automatisch verder');
+label(12,'Subpagina');pair(13,'< / >','Vorige / volgende');
+pair(14,'S','Subpagina kiezen');pair(15,'A / L','Pauzeren of hervatten');
+label(17,'Overige toetsen');pair(18,'? / R','Tonen of verbergen');
+pair(19,'W / STOP','Wifi / andere bron');pair(20,'A / H','Bron: autostart / hulp');
+foot(['2','Info'],['Andere toets','Terug']);
+screen('info','Build information','Example values come from the local v0.6.0 build. The repository address is split at a slash so both lines fit.',{'1':'help',STOP:'sources'});
+header('Over dit programma','INFO 2/2');
+label(7,'P2000T Teletekst Cartridge');
+pair(9,'Versie','0.6.0');pair(10,'Gebouwd','17-10-2026 17:32 CEST');
+pair(11,'Compiler','Z88DK 2.4 / SDCC - Z80');
+label(14,'Broncode en nieuwe versies');
+text(16,'github.com/ifilot/',C);text(17,'p2000t-teletekst-cartridge',C);
+foot(['1','Hulp'],['Andere toets','Terug']);
+
+// Only the control codes used by this set are needed. Double-height text
+// reads the same row twice and skips the following physical memory row.
+function paint(canvas,data){
+  const ctx=canvas.getContext('2d');
+  let bottom=false;
+  for(let y=0;y<24;y++){
+    let fg=7,bg=0,graphics=false,hidden=false,dh=false,repeat=false;
+    for(let x=0;x<40;x++){
+      const code=data[(y-Number(bottom))*40+x];
+      let ch=code;
+      if(code<32){
+        if((code>=1&&code<=7)||(code>=17&&code<=23)){
+          fg=code&7; graphics=code>=17; hidden=false;
+        }else if(code===29)bg=fg;
+        else if(code===28)bg=0;
+        else if(code===13)dh=repeat=true;
+        else if(code===24)hidden=true;
+        else if(code!==25)throw Error('Unsupported attribute '+code);
+        ch=32;
+      }
+      if(hidden || (bottom&&!dh))ch=32;
+      if(graphics && (ch&32))ch+=ch&64?64:96;
+      ctx.fillStyle=palette[bg];ctx.fillRect(x*6,y*10,6,10);
+      ctx.fillStyle=palette[fg];
+      for(let j=0;j<10;j++){
+        const bits=font[(ch-32)*10+(dh?(bottom?5:0)+(j>>1):j)];
+        for(let i=0;i<6;i++)if(bits&(32>>i))ctx.fillRect(x*6+i,y*10+j,1,1);
+      }
+    }
+    bottom=repeat&&!bottom;
+  }
+}
+const $=q=>document.querySelector(q);
+const byId=new Map(screens.map(s=>[s.id,s]));
+const canvas=$('#frame canvas'), picker=$('select'),nav=$('nav');
+function el(parent,tag,txt,cls){
+  const e=document.createElement(tag);e.textContent=txt;
+  if(cls)e.className=cls;
+  parent.append(e);return e;
+}
+let lastGroup='',opt,tiles,count=0;
+for(const s of screens){
+  if(s.data.length!==960||byId.size!==screens.length)throw Error('Invalid screen set');
+  for(const id of Object.values(s.links))if(!byId.has(id))throw Error(id);
+  if(s.group!==lastGroup){
+    lastGroup=s.group;count=0;
+    el(nav,'strong',s.group);
+    opt=el(picker,'optgroup','');opt.label=s.group;
+  }
+  if(count++%6===0){
+    const sheet=el($('#gallery'),'section','','sheet');
+    el(sheet,'h2','P2000T   /   '+s.group+(count>1?'   ·   '+Math.ceil(count/6):''));
+    tiles=el(sheet,'div','','tiles');
+  }
+  el(opt,'option',s.number+'  '+s.name).value=s.id;
+  const a=el(nav,'a','');a.href='#'+s.id;
+  el(a,'span',s.number,'num');a.append(s.name);
+  const tile=el(tiles,'a','');tile.href='#'+s.id;
+  const thumb=el(tile,'canvas','');thumb.width=thumb.height=240;
+  paint(thumb,s.data);el(tile,'span',s.number+'  ','num');tile.append(s.name);
+}
+let active,origin='sources';
+function go(id){location.hash=id}
+function target(key){
+  if(key==='STOP'&&active.group==='Help & info')return origin;
+  return active.links[key];
+}
+function show(){
+  const id=location.hash.slice(1);
+  const overview=id==='all';
+  $('#detail').hidden=overview;$('#gallery').hidden=!overview;
+  $('#index').textContent=overview?'Back to screen':'All screens';
+  if(overview){window.scrollTo(0,0);return}
+  const item=byId.get(id)||byId.get('start');
+  if(item.id==='help'&&active&&active.id!=='info')origin=active.links.H==='help'?active.id:'sources';
+  active=item;
+  const i=screens.indexOf(item);
+  if(document.activeElement.matches('nav a,.tiles a,.links button'))document.activeElement.blur();
+  document.title=item.number+' · '+item.name+' — P2000T Teletekst';
+  $('h1').textContent=item.name;
+  $('#section').textContent=item.group+'   /   '+item.number+' of '+screens.length;
+  $('#note').textContent=item.note;
+  canvas.setAttribute('aria-label',item.name+', PORT 1 display');
+  paint(canvas,item.data);
+  picker.value=item.id;
+  nav.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  const link=nav.querySelectorAll('a')[i];link.setAttribute('aria-current','page');
+  if(link.offsetTop<nav.scrollTop||link.offsetTop+link.offsetHeight>nav.scrollTop+nav.clientHeight)
+    nav.scrollTop=link.offsetTop-nav.clientHeight/2;
+  for(const [selector,delta] of [['#prev',-1],['#next',1]]){
+    const next=screens[i+delta];$(selector).disabled=!next;
+    $(selector).onclick=()=>go(next.id);
+  }
+  const links=$('.links');links.replaceChildren();
+  const routes=new Map();
+  for(const k of Object.keys(item.links)){
+    const dest=target(k);
+    if(dest===item.id)continue;
+    if(!routes.has(dest))routes.set(dest,[]);
+    if(k!=='next'&&k!=='alternate')routes.get(dest).push(k);
+  }
+  for(const [dest,keys] of routes){
+    const b=el(links,'button','');
+    if(keys.length)el(b,'kbd',keys.length>3?keys.join(' '):keys.join(' / '));
+    b.append(byId.get(dest).name);b.onclick=()=>go(dest);
+  }
+  window.scrollTo(0,0);
+}
+function download(url,ext){
+  const a=document.createElement('a');a.download='port1-'+active.number+'-'+active.id+'.'+ext;
+  a.href=url;a.click();
+}
+$('#png').onclick=()=>{
+  const out=document.createElement('canvas');out.width=$('#frame').classList.contains('square')?960:1280;out.height=960;
+  const ctx=out.getContext('2d');ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(canvas,0,0,out.width,out.height);download(out.toDataURL(),'png');
+};
+$('#bin').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([active.data],{type:'application/octet-stream'}));
+  download(url,'bin');setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+for(const [id,cls] of [['#aspect','square'],['#grid','grid']]){
+  $(id).onclick=()=>$(id).setAttribute('aria-pressed',$('#frame').classList.toggle(cls));
+}
+$('#index').onclick=()=>go($('#gallery').hidden?'all':active?.id||'start');
+$('#print').onclick=()=>window.print();
+picker.onchange=()=>go(picker.value);
+window.addEventListener('hashchange',show);
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||!$('#gallery').hidden||e.target===picker)return;
+  if(e.key==='PageUp'||e.key==='PageDown'){
+    e.preventDefault();$(e.key==='PageUp'?'#prev':'#next').click();return;
+  }
+  if(e.key==='Enter'&&e.target.matches('button,a'))return;
+  const k=e.key==='Escape'?'STOP':e.key.length===1?e.key.toUpperCase():e.key;
+  if(!k.trim())return;
+  const dest=target(k);
+  if(dest){e.preventDefault();go(dest)}
+});
+show();
+</script>
+</html>

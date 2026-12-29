@@ -1,3 +1,7 @@
+/**
+ * @file wifi_profile.h
+ * @brief Encrypted, device-bound Wi-Fi profile persistence.
+ */
 #ifndef P2WP_WIFI_PROFILE_H
 #define P2WP_WIFI_PROFILE_H
 
@@ -7,6 +11,10 @@
 
 #define WIFI_PROFILE_MAX_SSID 32u
 #define WIFI_PROFILE_MAX_PASSWORD 63u
+
+// Serialize profile access. Writes use shared scratch storage on core 0 and
+// flash_safe_execute(); a running second core must participate in the SDK's
+// flash-safe protocol. Callers own and must clear loaded password buffers.
 
 typedef enum {
     WIFI_PROFILE_OK = 0,
@@ -37,22 +45,25 @@ bool wifi_profile_present(void);
 /**
  * @brief Authenticate, decrypt, and load the stored Wi-Fi credentials.
  *
- * @param[out] credentials NUL-terminated credentials and their explicit lengths.
+ * @param[out] credentials Non-null destination for NUL-terminated credentials
+ * and lengths; cleared before loading and left clear on failure. NULL is invalid.
  * @return Detailed storage, authentication, or validation result.
  */
 wifi_profile_result_t wifi_profile_load(wifi_profile_credentials_t *credentials);
 
 /**
- * @brief Encrypt and atomically replace the stored Wi-Fi credentials.
+ * @brief Encrypt and persist the stored Wi-Fi credentials.
  *
  * Open networks require an empty password. Protected networks require between
  * 8 and WIFI_PROFILE_MAX_PASSWORD password bytes.
+ * Erases the single reserved sector before programming; interruption can lose
+ * the previous profile. Flash-safe execution is not power-loss atomicity.
  *
- * @param ssid Raw SSID bytes.
- * @param ssid_length Number of bytes in @p ssid.
- * @param password Raw password bytes.
- * @param password_length Number of bytes in @p password.
- * @param auth Pico SDK CYW43 authentication mode.
+ * @param[in] ssid Non-null raw SSID bytes.
+ * @param[in] ssid_length Number of SSID bytes, 1 through WIFI_PROFILE_MAX_SSID.
+ * @param[in] password Non-null password buffer, even for an open network.
+ * @param[in] password_length Number of bytes in @p password.
+ * @param[in] auth Pico SDK CYW43 authentication mode.
  * @return Detailed validation, encryption, or flash-storage result.
  */
 wifi_profile_result_t wifi_profile_store(

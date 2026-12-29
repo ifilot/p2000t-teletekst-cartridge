@@ -3,6 +3,7 @@
 #include "teletekst.h"
 #include "custom_endpoint.h"
 #include "version.h"
+#include "dutch_time.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -52,6 +53,51 @@ static void test_custom_endpoint(void) {
     assert(!custom_endpoint_parse("http://user@terra", 17u, &endpoint));
     assert(!custom_endpoint_parse("http://terra:0", 14u, &endpoint));
     assert(!custom_endpoint_parse("http://terra/path?q=1", 21u, &endpoint));
+}
+
+/** Verify PetsciiProxy routes, raw mosaics, alpha accents and strict framing. */
+static void test_petscii(void) {
+    custom_endpoint_t endpoint;
+    static const char url[] = "http://petsciiproxy.nl:8080/ARD-TEXT";
+    assert(custom_endpoint_parse(url, sizeof(url) - 1u, &endpoint));
+    char path[CUSTOM_ENDPOINT_REQUEST_PATH_MAX];
+    assert(custom_endpoint_page_path(&endpoint, 100u, 0u, path, sizeof(path)));
+    assert(strcmp(path, "/ARD-TEXT/100-0") == 0);
+    assert(custom_endpoint_page_path(&endpoint, 100u, 2u, path, sizeof(path)));
+    assert(strcmp(path, "/ARD-TEXT/100-2") == 0);
+    assert(!custom_endpoint_page_path(&endpoint, 100u, 0u, path, 5u));
+
+    static const char header[] = "pn=p_\npn=n_\npn=p_199-1\npn=n_201-1\npn=ns200-2\n<pre>";
+    char body[sizeof(header) - 1u + 1000u + 6u];
+    memcpy(body, header, sizeof(header) - 1u);
+    char *raw = body + sizeof(header) - 1u;
+    memset(raw, ' ', 1000u);
+    raw[0] = 0x17; raw[1] = (char)0xf0;
+    raw[2] = 0x07; raw[3] = (char)0xf6;
+    raw[40] = (char)0xe4; /* Graphics mode resets at each row. */
+    memcpy(raw + 1000u, "</pre>", 6u);
+    uint8_t screen[TELETEKST_SCREEN_SIZE];
+    teletekst_metadata_t metadata;
+    assert(teletekst_decode_json(body, sizeof(body), 200u, screen, &metadata));
+    assert(metadata.previous_page == 199u && metadata.next_page == 201u);
+    assert(metadata.next_subpage == 2u);
+    assert(screen[1] == 0x70u && screen[3] == 'o' && screen[40] == 'a');
+    assert(!teletekst_decode_json(body, sizeof(body), 201u, screen, &metadata));
+    assert(!teletekst_decode_json(body, sizeof(body) - 1u, 200u, screen, &metadata));
+    char channel_url[97];
+    assert(petscii_channel_url(3u, channel_url, sizeof(channel_url)));
+    assert(strcmp(channel_url, "http://petsciiproxy.nl:8080/ARD-TEXT") == 0);
+    assert(!petscii_channel_url(35u, channel_url, sizeof(channel_url)));
+    assert(!petscii_channel_url(0u, channel_url, 5u));
+    for (uint8_t group = 0u; group < 4u; ++group) {
+        assert(petscii_catalogue(group, screen));
+        assert(memcmp(screen + 44u, "INTERNATIONALE TELETEKST", 23u) == 0);
+        assert(screen[151u] == '/');
+    }
+    assert(!petscii_catalogue(4u, screen));
+    raw[1000u] = 'x';
+    assert(!teletekst_decode_json(body, sizeof(body), 200u, screen, &metadata));
+    assert(!teletekst_decode_json(NULL, 0u, 200u, screen, &metadata));
 }
 
 /** Verify bounded GitHub release-tag parsing and malformed input rejection. */
@@ -303,7 +349,16 @@ static size_t build_teletekst_json(char *json, size_t capacity) {
     }
     append_text(json, capacity, &length, "\\n");
 
-    for (unsigned row = 5u; row < TELETEKST_SOURCE_ROWS; ++row) {
+    // A named accent in an NOS page 100 headline must occupy just one cell.
+    // Include a literal ampersand and a final marker at the right edge.
+    append_text(json, capacity, &length,
+                " D&iacute;az &Iacute;&ntilde;&oacute;&ucirc;&AElig; & &frac12;");
+    for (unsigned column = 15u; column < TELETEKST_COLUMNS - 1u; ++column) {
+        append_text(json, capacity, &length, " ");
+    }
+    append_text(json, capacity, &length, "Z\\n");
+
+    for (unsigned row = 6u; row < TELETEKST_SOURCE_ROWS; ++row) {
         for (unsigned column = 0u; column < TELETEKST_COLUMNS; ++column) {
             append_text(json, capacity, &length, " ");
         }
@@ -413,6 +468,13 @@ static void test_teletekst_conversion(void) {
     assert(row[3].glyph == 0x60u); // closest available horizontal bar
     assert(row[4].glyph == 0x5bu); // left arrow
     assert(row[5].glyph == 0x5du); // right arrow
+
+    render_saa5050_row(screen + 5u * TELETEKST_COLUMNS, row);
+    static const char expected[] = " Diaz InouA & \\";
+    for (size_t i = 0u; i < sizeof(expected) - 1u; ++i) {
+        assert(row[i].glyph == (uint8_t)expected[i]);
+    }
+    assert(row[39].glyph == 'Z');
 }
 
 /**
@@ -461,6 +523,27 @@ static void test_exact_binary_display(void) {
     ));
 }
 
+/** Reject next-subpage metadata that cannot be requested over P2WP. */
+static void test_subpage_boundaries(void) {
+    const unsigned subpages[] = {99u, 100u, 255u};
+    for (size_t index = 0u; index < sizeof(subpages) / sizeof(subpages[0]); ++index) {
+        char json[1400];
+        size_t length = (size_t)sprintf(json,
+            "{\"nextSubPage\":\"100-%u\",\"binaryDisplay\":\"", subpages[index]);
+        for (unsigned group = 0u; group < 320u; ++group) {
+            memcpy(json + length, "ICAg", 4u);
+            length += 4u;
+        }
+        memcpy(json + length, "\"}", 2u);
+        length += 2u;
+        uint8_t screen[TELETEKST_SCREEN_SIZE];
+        teletekst_metadata_t metadata;
+        const bool valid = teletekst_decode_json(json, length, 100u, screen, &metadata);
+        assert(valid == (subpages[index] == 99u));
+        if (valid) assert(metadata.next_subpage == 99u);
+    }
+}
+
 static void test_navigation_metadata(void) {
     char json[18000];
     const size_t length = build_teletekst_json(json, sizeof(json));
@@ -499,6 +582,7 @@ typedef struct {
     unsigned capability_calls;
     unsigned sensitive_clears;
     uint8_t command_error;
+    uint16_t response_length;
 } fake_firmware_platform_t;
 
 static uint8_t fake_capabilities(void *context) {
@@ -517,7 +601,8 @@ static uint8_t fake_command(
     fake_firmware_platform_t *platform = context;
     ++platform->command_calls;
     response->payload[0] = request->type;
-    response->payload_length = 1u;
+    response->payload_length = platform->response_length != 0u
+        ? platform->response_length : 1u;
     return platform->command_error;
 }
 
@@ -776,12 +861,169 @@ static void test_firmware_core(void) {
     assert(platform.command_calls == 0u);
 }
 
+/** Verify P2WP/8 channel and catalogue requests and revision gating. */
+static void test_international_requests(void) {
+    p2wp_firmware_core_t core;
+    fake_firmware_platform_t platform = {0};
+    p2wp_frame_t response;
+    p2wp_firmware_core_init(&core, &fake_operations, &platform,
+                           P2WP_HARDWARE_PICO_W);
+    p2wp_frame_t request = {
+        .version = 2u, .type = P2WP_TYPE_HELLO, .payload_length = 8u,
+        .payload = {'P', '2', 'W', 'P', 2u, 8u, 240u, 0u},
+    };
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert(response.payload[4] == 8u);
+    request = (p2wp_frame_t){
+        .version = 8u, .type = P2WP_TYPE_TELETEKST_FETCH_START,
+        .sequence = 1u, .payload_length = 5u,
+        .payload = {100u, 0u, 0u, P2WP_TELETEKST_SOURCE_INTERNATIONAL, 3u},
+    };
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert((response.flags & P2WP_FLAG_ERROR) == 0u);
+    request.sequence++;
+    request.payload[4] = 35u;
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert(response.payload[0] == P2WP_ERROR_INVALID_PAYLOAD);
+    request.sequence++;
+    request.payload[4] = PETSCII_CATALOGUE;
+    request.payload[2] = 3u;
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert((response.flags & P2WP_FLAG_ERROR) == 0u);
+    request.sequence++;
+    request.payload[2] = 4u;
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert(response.payload[0] == P2WP_ERROR_INVALID_PAYLOAD);
+    request = (p2wp_frame_t){
+        .version = 2u, .type = P2WP_TYPE_HELLO, .payload_length = 8u,
+        .payload = {'P', '2', 'W', 'P', 2u, 7u, 240u, 0u},
+    };
+    p2wp_firmware_core_handle(&core, &request, &response);
+    request = (p2wp_frame_t){
+        .version = 7u, .type = P2WP_TYPE_TELETEKST_FETCH_START,
+        .sequence = 1u, .payload_length = 5u,
+        .payload = {100u, 0u, 0u, P2WP_TELETEKST_SOURCE_INTERNATIONAL, 3u},
+    };
+    p2wp_firmware_core_handle(&core, &request, &response);
+    assert(response.payload[0] == P2WP_ERROR_INVALID_PAYLOAD);
+}
+
+/** @brief Enforce negotiated bounds without breaking retries or renegotiation. */
+static void test_payload_limits(void) {
+    static const uint16_t limits[] = {0u, 1u, 7u, 8u, 239u, 240u, 512u, 65535u};
+    for (size_t i = 0u; i < sizeof(limits) / sizeof(limits[0]); ++i) {
+        fake_firmware_platform_t platform = {0};
+        p2wp_firmware_core_t core;
+        p2wp_firmware_core_init(&core, &fake_operations, &platform, 1u);
+        p2wp_frame_t response;
+        p2wp_frame_t request = make_hello(0u);
+        request.payload[6] = (uint8_t)limits[i];
+        request.payload[7] = (uint8_t)(limits[i] >> 8u);
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        if (limits[i] < 8u) {
+            assert(!core.session_valid);
+            assert(response.payload[0] == P2WP_ERROR_INVALID_PAYLOAD);
+            continue;
+        }
+        const uint16_t limit = limits[i] < 512u ? limits[i] : 512u;
+        assert(core.session_valid && core.payload_limit == limit);
+        assert(response.payload_length == 8u);
+        assert((response.payload[5] & P2WP_CAPABILITY_INTERNET) != 0u
+               ? limit >= 240u : limit < 240u);
+        request = (p2wp_frame_t){
+            .version = core.session_version, .type = P2WP_TYPE_ECHO,
+            .sequence = 1u, .payload_length = limit,
+        };
+        memset(request.payload, 0x7e, sizeof(request.payload));
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(response.payload_length == limit);
+        // Retry is still available after an unrelated oversized frame.
+        p2wp_frame_t oversized = request;
+        oversized.payload_length = limit + 1u;
+        assert(!p2wp_firmware_core_handle(&core, &oversized, &response));
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(response.payload_length == limit);
+
+        platform.response_length = limit + 1u;
+        request = (p2wp_frame_t){
+            .version = core.session_version, .type = P2WP_TYPE_WIFI_SCAN_START,
+            .sequence = 2u,
+        };
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(response.payload_length == 1u && response.payload[0] == P2WP_ERROR_INTERNAL);
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(platform.command_calls == 1u);
+        assert(response.payload[0] == P2WP_ERROR_INTERNAL);
+
+        // Failed bootstrap negotiation must leave the established retry intact.
+        p2wp_frame_t invalid_hello = make_hello(9u);
+        invalid_hello.payload[6] = 7u;
+        assert(p2wp_firmware_core_handle(&core, &invalid_hello, &response));
+        assert(response.payload[0] == P2WP_ERROR_INVALID_PAYLOAD);
+        assert(core.session_valid && core.payload_limit == limit);
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(response.payload[0] == P2WP_ERROR_INTERNAL);
+        assert(platform.command_calls == 1u);
+
+        // Rejected sensitive frames still erase all advertised available secrets.
+        oversized = (p2wp_frame_t){
+            .version = core.session_version, .type = P2WP_TYPE_WIFI_CONNECT,
+            .sequence = 3u, .payload_length = limit + 1u,
+            .payload = {0u, 4u, 't', 'e', 's', 't'},
+        };
+        assert(!p2wp_firmware_core_handle(&core, &oversized, &response));
+        assert(memcmp(oversized.payload + 2u, "\0\0\0\0", 4u) == 0);
+        assert(platform.sensitive_clears == 1u);
+
+        request = make_hello(0u);
+        request.payload[6] = 0u;
+        request.payload[7] = 2u;
+        assert(p2wp_firmware_core_handle(&core, &request, &response));
+        assert(core.payload_limit == 512u);
+        p2wp_firmware_core_reset(&core);
+        assert(!core.session_valid && !core.cached_request_valid);
+        assert(core.payload_limit == P2WP_MAX_PAYLOAD);
+    }
+}
+
+/**
+ * @brief Check CET/CEST boundaries against independent Amsterdam UTC fixtures.
+ */
+static void test_clock_transitions(void) {
+    static const struct { uint32_t utc; uint8_t expected[7]; } cases[] = {
+        {1711846799u, {1u, 59u, 59u, 31u, 3u, 24u, 0u}}, // 2024-03-31T00:59:59 UTC
+        {1711846800u, {3u, 0u, 0u, 31u, 3u, 24u, 0u}}, // 2024-03-31T01:00:00 UTC
+        {1729990799u, {2u, 59u, 59u, 27u, 10u, 24u, 0u}}, // 2024-10-27T00:59:59 UTC
+        {1729990800u, {2u, 0u, 0u, 27u, 10u, 24u, 0u}}, // 2024-10-27T01:00:00 UTC
+        {1774745999u, {1u, 59u, 59u, 29u, 3u, 26u, 0u}}, // 2026-03-29T00:59:59 UTC
+        {1774746000u, {3u, 0u, 0u, 29u, 3u, 26u, 0u}}, // 2026-03-29T01:00:00 UTC
+        {1792889999u, {2u, 59u, 59u, 25u, 10u, 26u, 0u}}, // 2026-10-25T00:59:59 UTC
+        {1792890000u, {2u, 0u, 0u, 25u, 10u, 26u, 0u}}, // 2026-10-25T01:00:00 UTC
+        {1793361600u, {13u, 0u, 0u, 30u, 10u, 26u, 5u}}, // 2026-10-30T12:00:00 UTC
+        {1793496600u, {2u, 30u, 0u, 1u, 11u, 26u, 0u}}, // 2026-11-01T01:30:00 UTC
+        {1824944399u, {2u, 59u, 59u, 31u, 10u, 27u, 0u}}, // 2027-10-31T00:59:59 UTC
+        {1824944400u, {2u, 0u, 0u, 31u, 10u, 27u, 0u}}, // 2027-10-31T01:00:00 UTC
+        {1798759800u, {0u, 30u, 0u, 1u, 1u, 27u, 5u}}, // 2026-12-31T23:30:00 UTC
+    };
+    uint8_t actual[7];
+    memset(actual, 0xff, sizeof(actual));
+    assert(!dutch_time_components(0u, actual));
+    static const uint8_t unsynchronized[7] = {0};
+    assert(memcmp(actual, unsynchronized, sizeof(actual)) == 0);
+    for (size_t i = 0u; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        assert(dutch_time_components(cases[i].utc, actual));
+        assert(memcmp(actual, cases[i].expected, sizeof(actual)) == 0);
+    }
+}
+
 /**
  * @brief Run all native framing and Teletekst decoder regression tests.
  *
  * @return Zero after all assertions pass.
  */
 int main(void) {
+    test_payload_limits();
+    test_clock_transitions();
     test_crc();
     test_version_negotiation();
     test_release_version_parsing();
@@ -789,9 +1031,12 @@ int main(void) {
     test_corruption();
     test_profile_save_round_trip();
     test_custom_endpoint();
+    test_petscii();
+    test_international_requests();
     test_teletekst_conversion();
     test_exact_binary_display();
     test_navigation_metadata();
+    test_subpage_boundaries();
     test_firmware_core();
     puts("p2wp tests passed");
     return 0;

@@ -42,12 +42,3 @@ void platform_wait_ticks(uint8_t ticks) {
   while ((int16_t)(platform_clock() - end) < 0) {
   }
 }
-
-/* Public API contract: see platform.h. */
-uint8_t platform_read_ascii(void) {
-  uint8_t key;
-  do {
-    key = platform_translate_key(platform_read_key());
-  } while (key == 0u || key == P2000T_KEY_START || key == P2000T_KEY_STOP);
-  return key;
-}

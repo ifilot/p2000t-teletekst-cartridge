@@ -21,6 +21,8 @@ void p2wp_device_set_clock_valid(int valid);
 void p2wp_device_set_profile_present(int present);
 /** Set the scan result to open (0) or WPA/WPA2 PSK (1). */
 void p2wp_device_set_wifi_security(uint8_t security);
+/** Simulate delayed Wi-Fi status and a terminal result on each attempt. */
+void p2wp_device_set_wifi_connection(unsigned frames, uint8_t result);
 /** Use a small file as persistent emulated flash for the custom URL. */
 void p2wp_device_set_flash_path(const char *path);
 void p2wp_device_reset(void);

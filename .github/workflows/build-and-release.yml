@@ -98,7 +98,8 @@ jobs:
 
   firmware:
     name: Build firmware (${{ matrix.name }})
-    runs-on: ubuntu-latest
+    # Pico SDK 2.1.1's pioasm relies on indirect <cstdint> includes lost in GCC 15.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -117,6 +118,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes cmake gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build
 
+      - name: Check release versions and tag
+        run: python3 firmware/tests/check_release_version.py
+
       - name: Check out Pico SDK
         uses: actions/checkout@v5
         with:
@@ -124,6 +128,11 @@ jobs:
           ref: 2.1.1
           path: pico-sdk
           submodules: recursive
+
+      - name: Test HTTP recovery and network LEDs
+        env:
+          PICO_SDK_PATH: ${{ github.workspace }}/pico-sdk
+        run: make -C firmware/tests http-test activity-test
 
       - name: Build firmware
         env:
