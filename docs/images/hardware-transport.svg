@@ -70,8 +70,8 @@
   <text x="145" y="449" text-anchor="middle" class="small">IN 0x41</text>
 
   <rect x="430" y="401" width="340" height="62" rx="5" class="block"/>
-  <text x="600" y="427" text-anchor="middle" class="label">8-bit output latch</text>
-  <text x="600" y="449" text-anchor="middle" class="small">one pending byte</text>
+  <text x="600" y="427" text-anchor="middle" class="label">8-bit bus buffer</text>
+  <text x="600" y="449" text-anchor="middle" class="small">Pico holds the byte</text>
 
   <rect x="975" y="401" width="160" height="62" rx="5" class="block"/>
   <text x="1055" y="427" text-anchor="middle" class="label">GPIO8–15</text>
@@ -102,5 +102,5 @@
   <polygon points="225,570 239,562 239,578" class="tip"/>
   <text x="328" y="590" text-anchor="middle" class="tiny">RX_READY · TX_READY · state bits</text>
 
-  <text x="600" y="629" text-anchor="middle" class="small">Solid arrows show signal direction; each data latch holds exactly one byte.</text>
+  <text x="600" y="629" text-anchor="middle" class="small">Solid arrows show signal direction; each path carries one byte at a time.</text>
 </svg>
