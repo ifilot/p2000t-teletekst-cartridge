@@ -1,0 +1,72 @@
+\section{Problemen oplossen}
+\label{sec:problemen}
+
+\newcommand\probleem[1]{\needspace{4\baselineskip}\subsubsection*{#1}}
+
+\subsubsection*{Er start een ander programma}
+De DIP-schakelaar van de MULTIROM staat op een andere bank
+(\cref{sec:slot1}). Zet de computer uit voordat u hem omzet.
+
+\probleem{\scherm{De Pico reageert niet}}
+De Teletekst Cartridge ontbreekt of zit niet goed in \sleuf{2}. Zet de computer
+uit, wacht een paar tellen, duw de cartridge recht aan en zet de computer weer
+aan. Een druk op RESET is niet genoeg: de Pico start alleen opnieuw als de
+stroom eraf gaat. Blijft de melding, werk de Pico dan bij
+(\cref{sec:picobijwerken}).
+
+\probleem{\scherm{Versies verschillen} of \scherm{Update de Pico}}
+De software in de twee sleuven past niet bij elkaar. Werk ze allebei bij
+(\cref{sec:bijwerken}). Bronnen die pas na het bijwerken werken, herkent u in
+het bronmenu aan \scherm{P2WP/} en een cijfer.
+
+\probleem{\scherm{ROM-controle mislukt}}
+Het programma in \sleuf{1} is beschadigd. Schrijf het opnieuw
+(\cref{sec:rombijwerken}).
+
+\probleem{\scherm{Geen netwerk gevonden}, of uw netwerk ontbreekt}
+Controleer of de router een netwerk op 2,4\,GHz aanbiedt en zet de computer
+dichterbij. Druk op \toets{O} om opnieuw te zoeken. Er staan hoogstens negen
+netwerken in de lijst.
+
+\probleem{\scherm{Het bewaarde profiel werkt niet}}
+Is het wachtwoord van uw netwerk veranderd? Druk op \toets{N} en verbind
+opnieuw. Met \toets{O} probeert u het nog een keer, met \toets{V} wist u de
+bewaarde gegevens.
+
+\probleem{\scherm{Pagina niet gevonden}}
+Die pagina bestaat niet bij deze bron. Typ een ander nummer of druk op
+\toets{I}.
+
+\probleem{\scherm{Pagina niet beschikbaar} of \scherm{Geen antwoord}}
+De bron is niet bereikbaar of stuurt een pagina die de cartridge niet kan
+tonen. Probeer pagina 100 of een andere bron. Werkt geen enkele bron,
+controleer dan de internetverbinding. Noteer de \scherm{Foutcode} als u het
+probleem meldt.
+
+\metlampjes{%
+\probleem{De lampjes blijven uit}
+Laadt Teletekst wel, dan staat er software van vóór versie 0.6.0 op de Pico.
+Werk hem bij (\cref{sec:picobijwerken}).
+}
+
+\subsection{Wifi-status}
+\label{sec:wifistatus}
+Na drie mislukte pogingen toont de cartridge een \scherm{Wifi-status}. Druk
+daarna op \toets{O} om opnieuw te zoeken.
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Code} & \textbf{Betekenis} \\
+\midrule
+\scherm{00} & de verbinding is weggevallen \\
+\scherm{01} & het verbinden duurde te lang \\
+\scherm{03} & het netwerk is niet meer te vinden \\
+\scherm{04} & aanmelden geweigerd: controleer het wachtwoord \\
+\scherm{05} & verbinden mislukt, of de router gaf geen adres \\
+\scherm{80} & geen geldig antwoord van de cartridge in \sleuf{2}: zet de
+  computer uit en weer aan \\
+\bottomrule
+\end{tabularx}
+\end{center}

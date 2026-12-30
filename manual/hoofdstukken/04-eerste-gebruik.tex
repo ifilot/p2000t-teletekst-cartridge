@@ -1,0 +1,79 @@
+\section{De eerste keer}
+\label{sec:eerste}
+
+\subsection{De cartridge voor \sleuf{1}}
+\label{sec:slot1}
+Het Teletekst-programma staat in één bank van een MULTIROM-cartridge. U kiest
+die bank met de DIP-schakelaar.
+
+\subsubsection{MULTIROM met 32 programma's}
+Staat \emph{Teletekst Cartridge} op de kaart bij uw cartridge, dan zit het
+programma in bank 27: \raisebox{-1.6mm}{\dip[0.62]{11011}}. Schakelaar~1 zit
+links, schuifje omhoog is~1. Volg de kaart als die een andere stand
+aangeeft. Op deze cartridge kan een oudere versie staan. De menu's zien er dan
+anders uit dan in deze handleiding.
+
+\subsubsection{Programmable MULTIROM Cartridge}
+Zet het programma er zelf op, zoals beschreven in \cref{sec:rombijwerken}. Kiest u
+bank~1, zet dan alleen schakelaar~4 op ON:
+\raisebox{-1.6mm}{\dip[0.62]{0001}}.
+
+\subsection{Opstarten}
+\begin{stappen}
+  \item Zet de computer uit.
+  \item Zet de DIP-schakelaar op de bank met Teletekst en steek de
+        MULTIROM-cartridge in \sleuf{1}, de voorste sleuf.
+  \item Steek de Teletekst Cartridge in \sleuf{2}, de achterste sleuf, met de
+        randconnector naar beneden en het \textbf{opschrift naar voren} (naar u
+        toe). Duw hem recht en zonder kracht helemaal aan.
+  \item Zet de computer aan. Het beginscherm verschijnt meteen.
+  \item Druk op een toets.
+\end{stappen}
+
+\begin{center}
+\begin{tekening}{38mm}{renders/picto-p2000t-\uitvoering}
+  \node[font=\sffamily\bfseries\scriptsize, anchor=east] (s1) at (-0.02,0.30) {SLOT 1};
+  \node[font=\sffamily\bfseries\scriptsize, anchor=east] (s2) at (-0.02,0.62) {SLOT 2};
+  \draw[aanwijslijn] (s1.east) -- (slot1); \ankerpunt{slot1}
+  \draw[aanwijslijn] (s2.east) -- (slot2); \ankerpunt{slot2}
+\end{tekening}
+\end{center}
+
+\subsection{Verbinden met wifi}
+\label{sec:wifi}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\columnwidth]{img/scherm-start}\hfill
+\includegraphics[width=0.48\columnwidth]{img/scherm-wachtwoord}
+\caption{Links het beginscherm, rechts het invoeren van het wachtwoord. Boven
+het invoervak staat de naam van het gekozen netwerk.}
+\label{fig:wifi}
+\end{figure}
+
+De cartridge zoekt naar netwerken in de buurt en toont er hoogstens negen. De
+blokjes achter het nummer geven de sterkte aan. Een \scherm{*} betekent dat
+er een wachtwoord nodig is. Netwerken met een \scherm{!} kan de Pico niet
+gebruiken.
+
+\begin{stappen}
+  \item Druk op het nummer van uw netwerk. Een open netwerk vraagt geen
+        wachtwoord: ga dan door met stap~4.
+  \item Kies of u het wachtwoord wilt zien tijdens het typen: \toets{J} toont
+        de tekens, \toets{N} toont sterretjes.
+  \item Typ het wachtwoord, 8 tot 63 tekens. Let op hoofdletters en kleine
+        letters. Met \toets{$\leftarrow$\hspace{-0.15em}\textbar} (BACKSPACE)
+        wist u het laatste teken. Druk op \toets{ENTER}.
+  \item Kies of u de gegevens wilt bewaren. Met \toets{J} maakt de cartridge
+        voortaan zelf verbinding. Met \toets{N} vraagt hij het de volgende keer
+        opnieuw.
+\end{stappen}
+
+De cartridge onthoudt één netwerk, versleuteld in de Pico. Bewaart u een ander
+netwerk, dan vervangt dat het vorige. Lukt verbinden niet, kijk dan in
+\cref{sec:wifistatus}.
+
+\begin{tip}[STOP en START]
+Deze twee staan op het cijferblok. Houd \toets{SHIFT} ingedrukt en druk op de
+toets met STOP of START erop. Met STOP gaat u in de meeste menu's een stap terug.
+\end{tip}

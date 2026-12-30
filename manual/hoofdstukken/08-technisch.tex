@@ -1,0 +1,41 @@
+\section{Technische gegevens}
+\label{sec:technisch}
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\columnwidth}{@{}>{\bfseries\raggedright}p{23mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Computer      & Philips \pc{} met minstens 16\,KiB geheugen \\
+\sleuf{1}     & programma van 16\,KiB in een bank van een MULTIROM \\
+\sleuf{2}     & Teletekst Cartridge \\
+Module        & Raspberry Pi Pico~W (RP2040) of Pico~2~W (RP2350) \\
+Wifi          & 2,4\,GHz, open of met wachtwoord van 8 tot 63 tekens \\
+I/O-poorten   & \texttt{0x40} schrijven, \texttt{0x41} lezen,
+                \texttt{0x42} status \\
+Protocol      & P2WP, versie 2 tot en met 8 \\
+\metlampjes{Lampjes & ontvangen: D1, groen (GPIO27); verzenden: D2, rood
+                (GPIO28) \\}
+Voeding       & 5\,V uit \sleuf{2} \\
+Bewaard       & één wifi-netwerk (versleuteld), autostart en het adres van een
+                eigen server, in de Pico \\
+Software      & versie \firmware{} \\
+Behuizing     & 94 \texttimes{} 111 \texttimes{} 20\,mm, 3D-geprint \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+De Teletekst Cartridge gebruikt dezelfde poorten als de SD-kaart Cartridge.
+Er past er één tegelijk in \sleuf{2}.
+
+\subsection{Meer informatie}
+\label{sec:meer}
+{\footnotesize
+\begin{tabular}{@{}l@{\hspace{2mm}}l@{}}
+Cartridge   & \href{https://github.com/ifilot/p2000t-teletekst-cartridge}{\texttt{github.com/ifilot/p2000t-teletekst-}} \\
+            & \href{https://github.com/ifilot/p2000t-teletekst-cartridge}{\texttt{\quad cartridge}} \\
+Studio      & \href{https://github.com/ifilot/p2000t-cartridge-studio}{\texttt{github.com/ifilot/p2000t-cartridge-}} \\
+            & \href{https://github.com/ifilot/p2000t-cartridge-studio}{\texttt{\quad studio}} \\
+Behuizing   & \href{https://github.com/ifilot/p2000t-cartridges-openscad}{\texttt{github.com/ifilot/p2000t-cartridges-}} \\
+            & \href{https://github.com/ifilot/p2000t-cartridges-openscad}{\texttt{\quad openscad}} \\
+\pc         & \webadres{www.philips-p2000t.nl} \\
+\end{tabular}\par}

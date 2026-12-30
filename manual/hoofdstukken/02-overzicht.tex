@@ -1,0 +1,140 @@
+\section{Overzicht}
+\label{sec:overzicht}
+
+% nummers in de tekeningen: zonder lampjes schuift alles een plaats op
+\newcommand\nr[1]{\the\numexpr#1\zonderlampjes{-1}\relax}
+\newcommand\usbnr{\nr{2}}
+\newcommand\randnr{\nr{3}}
+\newcommand\voornr{\nr{4}}
+\newcommand\bootnr{\nr{5}}
+\newcommand\vensternr{\nr{6}}
+\newcommand\schroefnr{\nr{7}}
+
+\subsection{De cartridge}
+
+\begin{figure}[h]
+\centering
+\begin{tekening}{0.84\columnwidth}{renders/cartridge-\uitvoering}
+  \metlampjes{\aanwijzing{leds}{1}{(0.40,1.03)}}
+  \aanwijzing{usb}{\usbnr}{(-0.04,0.62)}
+  \aanwijzing{edge}{\randnr}{(0.95,0.06)}
+  \aanwijzing{front}{\voornr}{(0.80,0.92)}
+\end{tekening}
+\caption{De gesloten cartridge.}
+\label{fig:cartridge}
+\end{figure}
+
+\begin{legenda}
+  \metlampjes{\item[1] \textbf{Lampjes}: twee lampjes die laten zien dat er
+           gegevens over het netwerk gaan (\cref{sec:lampjes}).}
+  \item[\usbnr] \textbf{USB-opening} in de zijwand. De micro-USB-aansluiting van
+           de Pico ligt er twee centimeter achter. Alleen nodig bij het
+           bijwerken (\cref{sec:picobijwerken}).
+  \item[\randnr] \textbf{Randconnector}. Deze kant gaat in \sleuf{2} van de
+           computer.
+  \item[\voornr] \textbf{Voorkant} met het opschrift
+           \metlampjes{TELETEKST CARTRIDGE}\zonderlampjes{SLOT 2 TELETEKST}. In de
+           computer wijst deze kant naar u toe.
+\end{legenda}
+
+\begin{figure}[h]
+\centering
+\begin{tekening}{28mm}{renders/voorkant-\uitvoering}
+  \metlampjes{\aanwijzing{leds}{1}{(1.12,0.96)}}
+  \aanwijzing{edge_end}{\randnr}{(0.5,-0.08)}
+\end{tekening}\hspace{4mm}%
+\begin{tekening}{28mm}{renders/achterkant-\uitvoering}
+  \aanwijzing{bootsel}{\bootnr}{(0.42,1.03)}
+  \aanwijzing{picoled}{\vensternr}{(0.86,1.03)}
+  \aanwijzing{screw}{\schroefnr}{(-0.12,0.82)}
+  \aanwijzing{edge_end}{\randnr}{(0.5,-0.08)}
+\end{tekening}\par\vspace{4mm}
+\begin{tekening}{0.84\columnwidth}{renders/zijkant-\uitvoering}
+  \aanwijzing{usb}{\usbnr}{(0.42,1.25)}
+\end{tekening}
+\caption{Voorkant, achterkant en de zijwand met de USB-opening. Van voren gezien
+zit de USB-opening links.}
+\label{fig:aanzichten}
+\end{figure}
+
+\begin{legenda}
+  \item[\bootnr] \textbf{BOOTSEL-gaatje}. Hierachter zit het knopje van de Pico
+           dat u bij het bijwerken indrukt.
+  \item[\vensternr] \textbf{Venstertje} boven de Pico. Dit heeft bij het
+           gebruik geen functie.
+  \item[\schroefnr] \textbf{Schroeven}: vier stuks. U hoeft de cartridge niet te
+           openen, ook niet om hem bij te werken.
+\end{legenda}
+
+\metlampjes{%
+\subsection{De lampjes}
+\label{sec:lampjes}
+De twee lampjes zitten rechtsboven op de voorkant. Ze flitsen als er gegevens
+over het netwerk gaan:
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\columnwidth}{@{}c@{\hspace{3mm}}>{\bfseries}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+& \textbf{Lampje} & \textbf{Brandt als} \\
+\midrule
+\raisebox{-0.5mm}{\ledblok[0.42]{10}} & Links, groen & de cartridge gegevens ontvangt \\
+\raisebox{-0.5mm}{\ledblok[0.42]{01}} & Rechts, rood & de cartridge gegevens verstuurt \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Bij het ophalen van een pagina flitsen ze allebei: de cartridge vraagt de
+pagina aan en bevestigt wat er binnenkomt. Zijn ze allebei uit, dan is er even
+geen netwerkverkeer. Dat is normaal.
+}
+
+\subsection{De printplaat}
+
+Aan de achterkant van de printplaat zitten de Pico en de logica die hem met de
+computer verbindt (\cref{fig:componentzijde}).
+\metlampjes{Aan de voorkant zitten de twee lampjes met hun weerstanden
+(\cref{fig:ledzijde}).}%
+\zonderlampjes{Aan de voorkant zitten geen onderdelen.}
+
+\metlampjes{%
+\begin{figure}[h]
+\centering
+\begin{tekening}{0.56\columnwidth}{renders/pcb-voorzijde-led}
+  \aanwijzing{D1}{1}{(0.72,1.07)}
+  \aanwijzing{D2}{2}{(1.08,1.07)}
+  \aanwijzing{R1}{3}{(0.80,0.44)}
+  \aanwijzing{R2}{4}{(1.08,0.44)}
+\end{tekening}
+\caption{Voorkant van de printplaat, zoals u hem ziet door de voorkant van de
+behuizing.}
+\label{fig:ledzijde}
+\begin{legenda}
+  \item[1] \textbf{D1}, groen: ontvangen.
+  \item[2] \textbf{D2}, rood: verzenden.
+  \item[3] \textbf{R1}, weerstand van D1.
+  \item[4] \textbf{R2}, weerstand van D2.
+\end{legenda}
+\end{figure}
+}
+
+\begin{figure*}[t]
+\centering
+\begin{tekening}{84mm}{renders/pcb-componentzijde-\uitvoering}
+  \tekstlinks{0.93}{A1}{\textbf{Pico~W of Pico~2~W}\\haalt de pagina's op via wifi en bewaart de instellingen}
+  \tekstlinks{0.60}{U6}{\textbf{U6} · 74LVC08\\wist de handshake na gebruik of na een reset}
+  \tekstlinks{0.45}{U7}{\textbf{U7} · 74HC32\\combineert adres en lees- of schrijfsignaal}
+  \tekstlinks{0.27}{U9}{\textbf{U9} · 74HCT138\\kiest poort \texttt{0x40}, \texttt{0x41} of \texttt{0x42}}
+  \tekstlinks{0.08}{J1}{\textbf{J1} · randconnector\\naar \sleuf{2}}
+  \tekstrechts{0.99}{button}{\textbf{BOOTSEL}\\knopje om bij te werken}
+  \tekstrechts{0.86}{port}{\textbf{Micro-USB}\\alleen om bij te werken}
+  \tekstrechts{0.72}{U5}{\textbf{U5} · 74LVC74\\onthoudt of er een byte klaarstaat}
+  \tekstrechts{0.57}{U1}{\textbf{U1} · 74LVC273\\bewaart een byte van de \pc{} voor de Pico}
+  \tekstrechts{0.43}{U2}{\textbf{U2} · 74HCT245\\zet een byte van de Pico op de databus}
+  \tekstrechts{0.28}{U3}{\textbf{U3} · 74HCT245\\zet de statusbits op de databus}
+  \tekstrechts{0.12}{U8}{\textbf{U8} · 74HCT688\\herkent de poorten \texttt{0x40}--\texttt{0x4F}}
+\end{tekening}
+\caption{Achterkant van de printplaat. Deze kant ligt in de achterste helft van
+de behuizing.}
+\label{fig:componentzijde}
+\end{figure*}

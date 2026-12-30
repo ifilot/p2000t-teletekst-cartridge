@@ -52,3 +52,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Blender and KiCad work files of the manual
+.render-work/

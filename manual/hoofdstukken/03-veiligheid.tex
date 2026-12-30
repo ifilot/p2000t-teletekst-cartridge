@@ -1,0 +1,39 @@
+\section{Voordat u begint}
+\label{sec:veiligheid}
+
+De Teletekst Cartridge krijgt zijn stroom van de computer via \sleuf{2}. U
+heeft geen adapter en geen USB-kabel nodig om Teletekst te lezen.
+
+\begin{center}
+\begin{minipage}[c]{24mm}
+\begin{tikzpicture}[x=1mm, y=1mm]
+  \pictoaanuit
+  \node[font=\kopletter\small, anchor=west] at (3.6,0) {UIT};
+  \draw[pijl] (13,0) -- (21,0);
+\end{tikzpicture}
+\end{minipage}%
+\begin{minipage}[c]{34mm}
+\begin{tekening}{34mm}{renders/picto-insteken-\uitvoering}
+  \draw[line width=1.4pt, {Triangle[length=2.6mm, width=2.4mm]}-{Triangle[length=2.6mm, width=2.4mm]},
+        shorten <=1.2mm, shorten >=0.4mm] (cart) -- (slot);
+\end{tekening}
+\end{minipage}\hspace{6mm}%
+\begin{minipage}[c]{6mm}\goed\end{minipage}
+\end{center}
+
+\begin{letop}
+Zet de computer uit voordat u een cartridge insteekt of uitneemt.
+\end{letop}
+
+\begin{letop}[Nooit USB in de computer]
+Haal de Teletekst Cartridge uit de \pc{} voordat u er een USB-kabel op
+aansluit. De USB-spanning komt anders ook op de voeding van de computer
+terecht.
+\end{letop}
+
+\begin{itemize}
+  \item De Pico werkt alleen op \textbf{2,4\,GHz}. Een netwerk op 5\,GHz ziet
+        hij niet.
+  \item Trek de USB-kabel niet los terwijl u een bestand naar de Pico kopieert
+        (\cref{sec:picobijwerken}).
+\end{itemize}

@@ -1,0 +1,31 @@
+% Omslag: een pagina over de volle breedte
+\begin{titlepage}
+\thispagestyle{empty}
+\vspace*{-6mm}
+{\raggedright
+ {\dunletter\fontsize{30}{32}\selectfont P2000T}\\[1mm]
+ {\kopletter\bfseries\fontsize{64}{60}\selectfont TELETEKST}\\[2mm]
+ {\dunletter\fontsize{30}{32}\selectfont CARTRIDGE}\par}
+\vspace{4mm}
+\rule{\textwidth}{1.2pt}\\[1mm]
+{\large Philips \textbf{P2000T}\hfill \sleuf{2}}
+
+\vfill
+\begin{center}
+\includegraphics[width=0.92\textwidth]{img/renders/omslag-\uitvoering}
+\end{center}
+\vfill
+
+{\small Teletekst via wifi, met versie \firmware{} van de cartridge- en Pico-software.}
+
+\vspace{6mm}
+\rule{\textwidth}{1.2pt}\\[1mm]
+{\kopletter\Large Handleiding}\hfill{\large Nederlands\enspace·\enspace versie \versie}
+\end{titlepage}
+
+% binnenzijde: inhoud
+{\small
+\renewcommand\contentsname{Inhoud}
+\setcounter{tocdepth}{1}
+\tableofcontents\thispagestyle{fancy}}
+\vspace{2mm}

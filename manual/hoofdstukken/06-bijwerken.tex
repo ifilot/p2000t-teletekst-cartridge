@@ -1,0 +1,101 @@
+\section{Bijwerken}
+\label{sec:bijwerken}
+
+Er zijn twee programma's: een in elke sleuf. Werk ze bij voorkeur
+\textbf{allebei} bij, zodat ze dezelfde versie hebben. U heeft de computer er
+niet bij nodig. De bestanden staan onder \emph{Assets} van de nieuwste versie
+op de downloadpagina:
+\begin{center}
+\begin{tcolorbox}[enhanced, colback=white, colframe=black, boxrule=1.2pt,
+  arc=0pt, width=0.96\columnwidth, left=2mm, right=2mm, top=1.5mm,
+  bottom=1.5mm, halign=center]
+{\kopletter\small DOWNLOAD}\\[1mm]
+{\small\ttfamily\bfseries
+\href{https://github.com/ifilot/p2000t-teletekst-cartridge/releases/latest}{github.com/ifilot/}\\
+\href{https://github.com/ifilot/p2000t-teletekst-cartridge/releases/latest}{p2000t-teletekst-cartridge/releases}}
+\end{tcolorbox}
+\end{center}
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Bestand} & \textbf{Voor} \\
+\midrule
+\bestand{p2wp-cartridge.bin} & MULTIROM in \sleuf{1} \\
+\bestand{p2wp-pico-w.uf2} & Teletekst Cartridge met Pico~W \\
+\bestand{p2wp-pico-2-w.uf2} & Teletekst Cartridge met Pico~2~W \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{De Teletekst Cartridge (\sleuf{2})}
+\label{sec:picobijwerken}
+De behuizing blijft dicht: het knopje en de USB-aansluiting zijn van buitenaf
+bereikbaar.
+
+\begin{figure}[h]
+\centering
+\begin{tekening}{0.88\columnwidth}{renders/bootsel-\uitvoering}
+  \draw[pijl, shorten >=1mm] ($(plug)+(0.20,0.085)$) -- ($(plug)+(0.02,0.115)$);
+  \node[aanwijsnummer] at ($(plug)+(0.25,0.08)$) {2};
+  \node[aanwijsnummer] at ($(pen)+(-0.07,0.075)$) {1};
+\end{tekening}
+\caption{Houd het knopje achter het BOOTSEL-gaatje ingedrukt~%
+\protect\legendanummer{1} en steek dan de USB-kabel in de zijkant~%
+\protect\legendanummer{2}.}
+\label{fig:bootsel}
+\end{figure}
+
+\begin{stappen}
+  \item Zet de \pc{} uit en haal de Teletekst Cartridge \textbf{uit de
+        computer}.
+  \item Sluit de micro-USB-kabel aan op uw pc, nog niet op de cartridge.
+  \item Leg de cartridge met de achterkant naar boven. Druk met een dun, stomp
+        voorwerp door het BOOTSEL-gaatje het knopje in en \textbf{houd het
+        ingedrukt}.
+  \item Steek de kabel door de USB-opening recht in de Pico. De aansluiting
+        zit twee centimeter diep.
+  \item Laat het knopje los als op de pc een nieuw station verschijnt. Kijk
+        naar de \textbf{naam} van dat station en kies het bestand dat erbij
+        hoort:
+        \begin{center}
+        \begin{tabular}{@{}ll@{}}
+        \toprule
+        \textbf{Station} & \textbf{Bestand} \\
+        \midrule
+        \bestand{RPI-RP2} & \bestand{p2wp-pico-w.uf2} \\
+        \bestand{RP2350} & \bestand{p2wp-pico-2-w.uf2} \\
+        \bottomrule
+        \end{tabular}
+        \end{center}
+  \item Kopieer het bestand naar het station. Het station verdwijnt vanzelf als
+        de Pico klaar is.
+  \item Trek de USB-kabel los en plaats de cartridge weer in de uitgeschakelde
+        \pc.
+\end{stappen}
+
+\begin{tip}
+Verschijnt er geen station? Probeer het opnieuw en houd het knopje ingedrukt
+voordat de kabel erin gaat. Helpt dat niet, neem dan een andere kabel: sommige
+kabels laden alleen op.
+\end{tip}
+
+\subsection{De MULTIROM (\sleuf{1})}
+\label{sec:rombijwerken}
+Op een \emph{Programmable MULTIROM Cartridge} zet u het programma met P2000T
+Cartridge Studio. De handleiding van die cartridge legt uit hoe u verbinding
+maakt.
+\begin{stappen}
+  \item Haal de MULTIROM uit de computer, sluit hem met USB aan op de pc en
+        maak verbinding in Studio.
+  \item Klik op \knop{Choose a curated ROM} $\rightarrow$ \knop{Philips P2000T}
+        $\rightarrow$ \knop{P2000T Teletekst Cartridge}. Studio haalt de
+        nieuwste versie van internet.
+  \item Kies een bank en klik op \knop{Write loaded 16 KiB ROM to bank}.
+        Schrijf de stand van de DIP-schakelaar op die Studio toont.
+\end{stappen}
+Andere MULTIROM's hebben een aparte programmer nodig: zet
+\bestand{p2wp-cartridge.bin} dan met de programmer in de gewenste bank.
+
+Het versienummer van het programma in \sleuf{1} staat rechtsboven in elk menu.

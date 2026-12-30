@@ -1,0 +1,111 @@
+\section{Teletekst lezen}
+\label{sec:lezen}
+
+\subsection{Een bron kiezen}
+\label{sec:bronnen}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\columnwidth]{img/scherm-bronnen}\hfill
+\includegraphics[width=0.48\columnwidth]{img/scherm-pagina}
+\caption{Links het bronmenu, rechts pagina 100 van NOS Teletekst. Linksboven de
+klok, rechtsboven het paginanummer.}
+\label{fig:lezen}
+\end{figure}
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Toets} & \textbf{Bron} \\
+\midrule
+\toets{1} & \textbf{NOS Teletekst}, zoals nu op televisie en internet \\
+\toets{2} & \textbf{Teletekstarchief.nl}, met pagina's van vroeger \\
+\toets{3} & \textbf{Internationale zenders}: 35 zenders, onder andere ARD, ZDF,
+  ORF en Ceefax (\cref{sec:zenders}) \\
+\toets{0} & \textbf{Eigen server} (\cref{sec:server}) \\
+\toets{A} & \textbf{Autostart} instellen (\cref{sec:autostart}) \\
+\toets{H} & \textbf{Hulp}: alle toetsen op het scherm \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Na het kiezen van een bron verschijnt pagina 100. Zolang er linksboven in het
+scherm een puntje draait, haalt de cartridge een pagina op.
+
+\subsection{Bladeren}
+\label{sec:bladeren}
+Typ de drie cijfers van een pagina, van 100 tot en met 899. Dat kan met de
+gewone cijfertoetsen en met het cijferblok. Een pagina kan uit meer
+\emph{subpagina's} bestaan. Die wisselen elkaar vanzelf af, elke tien seconden.
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright}p{27mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Toets} & \textbf{Wat het doet} \\
+\midrule
+\toets{1}\,\toets{0}\,\toets{1} & ga naar pagina 101 \\
+\toets{$\leftarrow$\hspace{-0.15em}\textbar} (BACKSPACE) & wis het laatste
+  getypte cijfer \\
+\toets{$\leftarrow$}\,\toets{$\rightarrow$} of \toets{P}\,\toets{N} & vorige of
+  volgende pagina \\
+\toets{I} of \toets{START} & terug naar pagina 100 \\
+\midrule
+\toets{<}\,\toets{>} & vorige of volgende subpagina \\
+\toets{S} & kies een subpagina: typ twee cijfers, of één cijfer en
+  \toets{ENTER} \\
+\toets{A} of \toets{L} & zet de subpagina's stil, of laat ze weer wisselen \\
+\midrule
+\toets{V} & blader vanzelf door alle pagina's, of stop daarmee \\
+\toets{?} of \toets{R} & toon of verberg verborgen tekst, zoals het antwoord op
+  een raadsel \\
+\midrule
+\toets{H} & toon de hulp; daarna \toets{2} voor het versienummer \\
+\toets{W} & kies een ander wifi-netwerk \\
+\toets{STOP} & terug naar het bronmenu \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Rechtsboven in het scherm staat een \scherm{A} als de subpagina's stilstaan en
+een \scherm{V} als het automatisch bladeren aan is. Kiest u zelf een
+subpagina, dan blijft die staan tot u op \toets{A} drukt.
+
+\subsection{Internationale zenders}
+\label{sec:zenders}
+De zenders komen van PetsciiProxy en staan in vier lijsten. Blader met
+\toets{P} en \toets{N} of met de pijltjestoetsen door de lijsten en kies een
+zender met \toets{1} tot en met \toets{9}. De keuze wordt niet bewaard.
+
+De \pc{} heeft niet alle letters met accenten. In plaats daarvan ziet u een
+letter die erop lijkt. Deze zenders tonen hun eigen klok.
+
+\subsection{Eigen server}
+\label{sec:server}
+Met \toets{0} typt u het adres van een eigen server, bijvoorbeeld
+\scherm{http://192.168.1.20:8080}. Het adres mag 96 tekens lang zijn en begint
+met \scherm{http://} of \scherm{https://}. De cartridge bewaart het voor de
+volgende keer. Een voorbeeldserver in Python staat op de projectpagina
+(\cref{sec:meer}), in de map \bestand{server}.
+
+\begin{letop}
+Bij een eigen server met \scherm{https://} controleert de Pico het certificaat
+en de servernaam niet. Gebruik alleen een server en een netwerk die u
+vertrouwt.
+\end{letop}
+
+\subsection{Autostart}
+\label{sec:autostart}
+De computer kan zonder toetsaanslag Teletekst tonen, bijvoorbeeld op een
+tentoonstelling.
+\begin{stappen}
+  \item Bewaar uw wifi-netwerk (\cref{sec:wifi}).
+  \item Druk in het bronmenu op \toets{A} tot achter \emph{Autostart} de
+        gewenste bron staat: \scherm{NOS}, \scherm{Archief} of
+        \scherm{Eigen server}. De keuze wordt meteen bewaard.
+  \item Zet de computer uit en weer aan, en raak geen toets aan.
+\end{stappen}
+Na 60 seconden maakt de cartridge verbinding. Hij bladert dan vanzelf door de
+pagina's van die bron. Drukt u in die minuut op een toets, dan start de
+cartridge gewoon met het menu. Met \scherm{Uit} zet u de autostart uit.

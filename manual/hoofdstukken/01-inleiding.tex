@@ -1,0 +1,61 @@
+\section{Inleiding}
+\label{sec:inleiding}
+
+Met de \textbf{Teletekst Cartridge} leest u Teletekst op de Philips \pc{}. De
+cartridge haalt de pagina's via wifi van internet: van de NOS, uit het archief
+van Teletekstarchief.nl, van 35 internationale zenders of van uw eigen server.
+
+Er zijn altijd \textbf{twee cartridges} nodig. In \sleuf{1} zit een cartridge
+met het Teletekst-programma, dat de toetsen en het scherm verzorgt. In
+\sleuf{2} zit de Teletekst Cartridge zelf. Daarin zit een \emph{Pico}, een
+kleine computer met wifi, die de pagina's ophaalt.
+
+\subsection{Wat heeft u nodig?}
+\begin{itemize}
+  \item een Philips \pc{}; 16\,KiB geheugen is genoeg;
+  \item de Teletekst Cartridge, voor \sleuf{2};
+  \item een MULTIROM-cartridge met het Teletekst-programma, voor \sleuf{1}
+        (\cref{sec:slot1});
+  \item een wifi-netwerk op \textbf{2,4\,GHz} met internet, open of met een
+        wachtwoord;
+  \item alleen voor het bijwerken: een pc en een micro-USB-kabel die ook data
+        overbrengt (\cref{sec:bijwerken}).
+\end{itemize}
+
+\subsection{Zo werkt het}
+\begin{center}
+\begin{minipage}[c]{28mm}
+\begin{tekening}{28mm}{renders/picto-p2000t-\uitvoering}
+  \node[aanwijsnummer] at (0.10,0.96) {1};
+\end{tekening}
+\end{minipage}\hfill
+\begin{minipage}[c]{21mm}
+\begin{tekening}{21mm}{renders/picto-router}
+  \begin{scope}[x=1mm, y=1mm, shift={($(img.south west)!0.5!(img.north east)$)}]
+    \fill (0.3,4.2) circle[radius=0.55mm];
+    \foreach \r in {2,3.6,5.2}
+      \draw[line width=1pt, line cap=round] ($(0.3,4.2)+(45:\r)$) arc (45:135:\r);
+  \end{scope}
+  \node[aanwijsnummer] at (0.04,0.96) {2};
+\end{tekening}
+\end{minipage}\hfill
+\begin{minipage}[c]{24mm}
+\begin{tekening}{24mm}{renders/picto-scherm}
+  \node[aanwijsnummer] at (0.02,0.96) {3};
+\end{tekening}
+\end{minipage}
+\end{center}
+\begin{legenda}
+  \item[1] Plaats beide cartridges in de uitgeschakelde \pc{} en zet de
+           computer aan.
+  \item[2] Kies uw wifi-netwerk en typ het wachtwoord. Dat hoeft maar één
+           keer, als u het bewaart.
+  \item[3] Kies een bron en typ het nummer van een pagina.
+\end{legenda}
+
+\subsection{Leeswijzer}
+\Cref{sec:overzicht} laat zien wat er aan de buitenkant en op de printplaat
+zit. Lees
+vóór het eerste gebruik \cref{sec:veiligheid}. Daarna volgen de eerste keer
+opstarten (\cref{sec:eerste}), het lezen van Teletekst (\cref{sec:lezen}) en
+het bijwerken (\cref{sec:bijwerken}).
